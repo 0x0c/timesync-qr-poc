@@ -36,8 +36,10 @@
   }
 
   async function openCamera(base) {
-    // 高フレームレートを優先し、通らなければ段階的に緩める
+    // 高フレームレートを優先し、通らなければ段階的に緩める。
+    // 1080p にするのは中央切り出しを等倍で読むため(斜めや遠くで小さく写ったQRは画素数が効く)。
     const tries = [
+      Object.assign({}, base, { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } }),
       Object.assign({}, base, { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } }),
       Object.assign({}, base, { width: { ideal: 1280 }, height: { ideal: 720 } }),
       base.deviceId ? { deviceId: base.deviceId } : true
@@ -84,7 +86,7 @@
     try { await startCamera(); } catch (e) { status('カメラを起動できません'); log(String(e) + '\n(HTTPS または localhost で開いているか確認)'); $('start').hidden = false; return; }
     try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* 未対応は無視 */ }
     scanning = true; scanT0 = performance.now();
-    status('スクリーンのQRを撮影してください(3〜5秒)\n読めないときはQRから少し離れてください(20cm以上)');
+    status('スクリーンのQRを撮影してください(3〜5秒)\n読めないときは、QRから20cm以上離し、できるだけ正面から写してください');
     if (rvfcSupported) video.requestVideoFrameCallback(onFrame); else requestAnimationFrame(() => onFrame(performance.now(), {}));
   }
 
@@ -99,7 +101,8 @@
   }
 
   // 0: 画面全体を縮小して読む / 1: 中央の半分を等倍で切り出して読む
-  // (ピントのためにQRから離れると、QRが小さく写り縮小で潰れるため。超広角に切り替わったときも同様)
+  // (ピントのためにQRから離れたときや、斜めから撮ってQRが横に縮んで写ったとき、縮小するとモジュールが潰れるため。
+  //  test/angle.js の実験では、同じ画像でも等倍切り出しのほうが15〜30°ほど深い角度まで読めた)
   let mode = 0;
   function decodeRegion(m, vw, vh) {
     const sx = m ? vw * 0.25 : 0, sy = m ? vh * 0.25 : 0, sw = m ? vw * 0.5 : vw, sh = m ? vh * 0.5 : vh;
