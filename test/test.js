@@ -9,7 +9,7 @@ const jsQR = require(path.join(__dirname, '../vendor/jsQR.js'));
 // 1) ペイロード
 assert.deepStrictEqual(SP.decode(SP.encode(123456, 789000)), { showMs: 123456, startMs: 789000, loop: false, hop: 0, errMs: 0 });
 assert.deepStrictEqual(SP.decode(SP.encode(123456, 789000, true)), { showMs: 123456, startMs: 789000, loop: true, hop: 0, errMs: 0 });
-// マスターのQRは従来の形式のまま(古い版のスマホでも読める)
+// QR(従来)方式のマスターのQRは従来の形式のまま(古い版のスマホでも読める)。既定の独自方式は P2(js/gray.js)
 assert.strictEqual(SP.encode(123456, 789000, true), 'P1,123456,789000,1');
 // 中継QR(同期済みスマホが出す): 段数と累積誤差(切り上げ)が付く
 assert.strictEqual(SP.encode(123456, 789000, false, 2, 12.3), 'P1,123456,789000,0,2,13');

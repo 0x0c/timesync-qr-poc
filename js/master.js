@@ -2,7 +2,7 @@
  * 方式(「コード」で選ぶ。スマホは読んだ中身で自動判別する)
  *   qr   : QR(従来)。切り替えのたびに表示開始のショー時刻を載せる
  *   dm   : Data Matrix。中身は QR と同じ。生成(zxing-wasm)が非同期なので、次の切り替えの時刻を先に決めて作っておく
- *   gray : 独自。固定QR + Grayコードのカウンタ帯(js/gray.js)。露光中に切り替わったフレームでも読める */
+ *   gray : 独自(既定)。固定QR + Grayコードのカウンタ帯(js/gray.js)。露光中に切り替わったフレームでも読める */
 (function () {
   const $ = (id) => document.getElementById(id);
   const cv = $('qr');
@@ -121,7 +121,7 @@
     SPMasterDemo.unlockAudio();
   };
   // 方式(次回のために保存)。Data Matrix を選んだら wasm を先に読み込んでおく
-  $('codeType').value = localStorage.getItem('codeType') || 'qr';
+  $('codeType').value = localStorage.getItem('codeType') || 'gray';
   $('codeType').onchange = () => { localStorage.setItem('codeType', method()); resetSchedules(); lastDraw = -1e9; if (method() === 'dm') SPZX.init().catch(() => {}); };
   if (method() === 'dm') SPZX.init().catch(() => {});
   $('showLen').addEventListener('change', resetSchedules);
