@@ -22,6 +22,7 @@
   .hint{opacity:.6;font-size:12px}
   #fxBtns{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
   #fxBtns button{padding:5px 2px;font-size:12px}
+  #cueOpts[hidden]{display:none!important}
 </style></head><body>
 <div class="bar">
   <b>演出エディタ</b>
@@ -46,6 +47,7 @@
     <b>選んだキュー</b>
     <div id="sel" class="hint">キューを選んでください(A で追加)</div>
     <div id="fxBtns"></div>
+    <div id="cueOpts" hidden style="display:flex;flex-direction:column;gap:8px">
     <label>色1 <input type="color" id="c1" value="#ffffff"></label>
     <label>色2 <input type="color" id="c2" value="#000000"></label>
     <label>速さ <select id="rate">
@@ -53,6 +55,7 @@
       <option value="2">2拍</option><option value="4">1小節</option><option value="8">2小節</option><option value="16">4小節</option></select></label>
     <div style="display:flex;gap:4px"><button id="prevBeat">◀ 1拍</button><button id="nextBeat">1拍 ▶</button><button id="del">消す</button></div>
     <div class="hint">色1・色2の使い方: 一色=色1 / フェード=色1→色2 / パルス・点滅・呼吸=色1 と 色2(背景) / 輪・縞・上下・ワイプ=色1 の模様と 色2 の背景</div>
+    </div>
     <hr style="border-color:#2b3558;width:100%">
     <b>拍の区切り</b>
     <label>テンポ <select id="gMode"><option value="auto">解析した拍</option><option value="const">一定</option></select></label>
@@ -217,8 +220,9 @@ $('del').onclick = () => { if (sel < 0) return; snapshot(); cues().splice(sel, 1
 $('clear').onclick = () => { if (!cues().length || !confirm('キューを全部消しますか?')) return; snapshot(); cues().length = 0; sel = -1; changed(); };
 function panel() {
   const q = cues()[sel];
-  $('sel').textContent = q ? (sel + 1) + '個目 ・ ' + fmt(q.at) + ' 〜 ' + fmt(endOf(sel)) + '(' + ((endOf(sel) - q.at) / (60000 / song.show.bpm)).toFixed(1) + ' 拍)' : 'キューを選んでください(A で追加)';
+  $('sel').textContent = q ? (sel + 1) + '個目 ・ ' + fmt(q.at) + ' 〜 ' + fmt(endOf(sel)) + '(' + ((endOf(sel) - q.at) / (60000 / song.show.bpm)).toFixed(1) + ' 拍)' : 'キューを選ぶと色や速さを変えられます。演出ボタンをタイムラインへドラッグで追加';
   document.querySelectorAll('#fxBtns button').forEach((b) => b.classList.toggle('on', !!q && b.dataset.fx === q.fx));
+  $('cueOpts').hidden = !q;
   if (q) { $('c1').value = q.c1 || '#ffffff'; $('c2').value = q.c2 || '#000000'; $('rate').value = String(q.rate || 1); }
   $('stat').textContent = song ? 'キュー ' + cues().length + ' 個' + (cues().length ? '' : '(0 個のときは自動の演出)') + ' ・ テンポ ' + song.show.bpm + ' BPM' : '';
 }
