@@ -1,5 +1,5 @@
 /* マスター画面: ショー時刻を符号化したコードを高速に切り替えて表示する
- * 方式は「コード」で選ぶ(既定は独自。描画は js/codegen.js で中継QRと共通。スマホは読んだ中身で自動判別する) */
+ * 方式は「コード」で選ぶ(既定は独自(Data Matrix土台)。描画は js/codegen.js で中継QRと共通。スマホは読んだ中身で自動判別する) */
 (function () {
   const $ = (id) => document.getElementById(id);
   const cv = $('qr');
@@ -28,7 +28,7 @@
       cv.style.display = qrOn ? '' : 'none';
       if (qrOn) code.frame(ts, showNow, interval, method(), { startMs, loop: loop() });
     }
-    $('clock').textContent = 'ショー時刻: ' + (showNow / 1000).toFixed(2) + ' s' + (method() === 'dm' && code.error() ? '\nData Matrix を作れません: ' + code.error() : '');
+    $('clock').textContent = 'ショー時刻: ' + (showNow / 1000).toFixed(2) + ' s' + (SPCode.usesZX(method()) && code.error() ? '\nData Matrix を作れません: ' + code.error() : '');
     if (startMs) {
       const rem = (startMs - showNow) / 1000;
       $('tinfo').innerHTML = '<small>ショー開始 T = ' + (startMs / 1000).toFixed(1) + ' s (' + (rem > 0 ? 'あと ' + rem.toFixed(1) + ' s' : -rem * 1000 < SPFx.showLen(loop()) ? (loop() ? 'ショー中・無限ループ' : 'ショー中') : '終了') + ')</small>';
@@ -45,7 +45,7 @@
     minimize(true);
   }
   $('setT').onclick = () => { start(); SPMasterDemo.unlockAudio(); };
-  // 方式(次回のために保存。既定は独自)
+  // 方式(次回のために保存。既定は独自 Data Matrix土台)
   SPCode.bindSelect($('codeType'), 'codeType', resetSchedules);
   $('showLen').addEventListener('change', resetSchedules);
   // テスト用: マスターのショー時刻(ヘッドレスのテストでスマホ側と比べる)
