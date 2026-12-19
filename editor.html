@@ -26,7 +26,8 @@
   #gridBox label{display:flex;gap:6px;align-items:center}
   #gridBox .grp{display:flex;gap:4px}
   #gridBox .hint{flex-basis:100%}
-  #cueList{flex:1;min-height:80px;overflow:auto;background:#121a33;border-radius:8px;font-size:12px}
+  #left{overflow:auto}
+  #cueList{flex:1;min-height:150px;overflow:auto;background:#121a33;border-radius:8px;font-size:12px}
   #cueList table{width:100%;border-collapse:collapse}
   #cueList th{position:sticky;top:0;background:#1a2445;text-align:left;font-weight:600;padding:3px 6px}
   #cueList td{padding:3px 6px;border-top:1px solid #1f2a4d;font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap}
@@ -65,7 +66,7 @@
       <span class="hint">拍の区切りは保存する JSON に入り、スマホの演出の拍(パルスや点滅の速さ)にも使われます。小節頭は1拍ずつずらせます。</span>
     </div>
     <div id="cueList"></div>
-    <div class="hint">Space または K: 再生/停止(どこでも) ・ ←→: 1拍 (Shift: 1小節) ・ A: 再生位置にキューを追加(右の演出ボタンをタイムラインへドラッグしても追加) ・ Esc/関係ない所をクリック: 選択を外す ・ Delete: 選んだキューを消す ・ 1〜9,0: 選んだキューの演出 ・ C/V: コピー/再生位置に貼り付け ・ Z: 元に戻す ・ T: タップでテンポ ・ P: 仮置き(再生中は押すたびにそこで区切って次の仮を始める。止めた所で最後の仮が終わる。タイミングだけ。「仮を自動で決める」で演出・色・速さを入れる。手で直すと仮が外れる。右の「曲の場所」でサビなどを付けると、それに合わせて決める) ・ タイムライン: クリックかドラッグで再生位置を移動(目盛りの段なら選んだまま。キューの段のすき間は選択を外す)、キューをクリックで選ぶ、キューの中をドラッグで動かす、左端・右端をドラッグで伸び縮み(前後のキューとは重ならない。すき間は消灯)、ホイールで拡大、Shift+ホイールで横移動</div>
+    <details class="hint"><summary>キー操作</summary>Space または K: 再生/停止(どこでも) ・ ←→: 1拍 (Shift: 1小節) ・ A: 再生位置にキューを追加(右の演出ボタンをタイムラインへドラッグしても追加) ・ Esc/関係ない所をクリック: 選択を外す ・ Delete: 選んだキューを消す ・ 1〜9,0: 選んだキューの演出 ・ C/V: コピー/再生位置に貼り付け ・ Z: 元に戻す ・ T: タップでテンポ ・ P: 仮置き(再生中は押すたびにそこで区切って次の仮を始める。止めた所で最後の仮が終わる。タイミングだけ。「仮を自動で決める」で演出・色・速さを入れる。手で直すと仮が外れる。右の「曲の場所」でサビなどを付けると、それに合わせて決める) ・ タイムライン: クリックかドラッグで再生位置を移動(目盛りの段なら選んだまま。キューの段のすき間は選択を外す)、キューをクリックで選ぶ、キューの中をドラッグで動かす、左端・右端をドラッグで伸び縮み(前後のキューとは重ならない。すき間は消灯)、ホイールで拡大、Shift+ホイールで横移動</details>
   </div>
   <canvas id="phone"></canvas>
   <div id="panel">
