@@ -27,10 +27,13 @@
     const played = startMs && showNow >= startMs;
     const col = startMs ? SP.colorAt(showNow - startMs) : null;
     if (col) {                       // 演出中は画面全体を演出色にする
-      cv.style.display = 'none';
+      cv.style.display = 'none'; document.body.classList.remove('demo');
       document.body.style.background = $('stage').style.background = col;
     } else {
       document.body.style.background = $('stage').style.background = '#000';
+      // デモ演出(js/master-demo.js): QRはそのまま出し、空いた部分にスマホと同じ演出を描く
+      document.body.classList.toggle('demo', SPMasterDemo.isOn());
+      if (SPMasterDemo.isOn()) SPMasterDemo.draw(showNow);
       cv.style.display = qrOn ? '' : 'none';
       if (qrOn && ts - lastDraw >= interval - 2) {
         lastDraw = ts;
