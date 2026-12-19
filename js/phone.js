@@ -291,14 +291,14 @@
     if (!sync) return;
     const now = showNow();
     // 同期後のショー時刻(マスター画面の「ショー時刻」と同じ値になるはず)
-    $('clockVal').textContent = (now / 1000).toFixed(2) + ' s';
+    $('clockVal').textContent = SP.tc(now);
     const q = '±' + sync.total.toFixed(0) + 'ms・' + hopLabel(sync.hop);
     if (!sync.startMs) { status('同期済み(' + q + ')/ 曲の開始時刻は未設定'); requestAnimationFrame(tick); return; }
     const el = now - sync.startMs;
     if (el < 0) {
       status('同期済み(' + q + ')\n開始まで ' + (-el / 1000).toFixed(1) + ' 秒');
     } else if (el < SPFx.showLen(sync.loop)) {
-      status('ショー中(' + (el / 1000).toFixed(1) + (sync.loop ? ' 秒 / 無限ループ)' : ' / ' + SPFx.SHOW_MS / 1000 + ' 秒)'));
+      status('ショー中(' + SP.tc(el) + (sync.loop ? ' / 無限ループ)' : ' / ' + SP.tc(SPFx.SHOW_MS, 0) + ')'));
     } else {
       status('終了');
     }

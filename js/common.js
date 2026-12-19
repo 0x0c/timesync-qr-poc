@@ -78,5 +78,17 @@
     }
   }
 
-  return { encode, decode, OffsetEstimator };
+  /* ---------- 表示用タイムコード ----------
+   * ショー時刻(ms)を「時:分:秒.小数」(例: 00:01:23.45)にする。digits は秒の小数桁(既定2 = 1/100秒)。
+   * フレーム番号(:FF)ではなく小数秒なのは、ms 単位のずれを見比べるため。表示専用で、QRの中身は ms のまま。 */
+  function tc(ms, digits) {
+    const d = digits == null ? 2 : digits, u = Math.pow(10, d);
+    let t = Math.round(Math.abs(ms) * u / 1000);  // 1/u 秒単位
+    const f = t % u; t = (t - f) / u;
+    const p2 = (v) => String(v).padStart(2, '0');
+    return (ms < 0 && (t || f) ? '-' : '') + p2(Math.floor(t / 3600)) + ':' + p2(Math.floor(t / 60) % 60) + ':' + p2(t % 60) +
+      (d ? '.' + String(f).padStart(d, '0') : '');
+  }
+
+  return { encode, decode, OffsetEstimator, tc };
 });

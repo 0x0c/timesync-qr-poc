@@ -94,7 +94,7 @@
     // 下部: ショー時刻(ms)と位置
     ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     ctx.font = '700 ' + Math.round(m * 0.09) + 'px ui-monospace,SFMono-Regular,Menlo,monospace';
-    ctx.fillText((now / 1000).toFixed(3) + ' s', W / 2, H - m * 0.12);
+    ctx.fillText(SP.tc(now, 3), W / 2, H - m * 0.12);
     if (footer) {
       ctx.font = Math.round(m * 0.045) + 'px system-ui,sans-serif';
       ctx.fillText(footer, W / 2, H - m * 0.05);

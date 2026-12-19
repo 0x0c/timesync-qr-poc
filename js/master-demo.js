@@ -94,7 +94,7 @@
     // T からの経過時間(ms)
     ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '700 ' + Math.round(Math.min(a.w / 9, a.h * 0.08)) + 'px ui-monospace,SFMono-Regular,Menlo,monospace';
-    ctx.fillText((now / 1000).toFixed(3) + ' s', a.x + a.w / 2, a.y + topH + a.h * 0.06);
+    ctx.fillText(SP.tc(now, 3), a.x + a.w / 2, a.y + topH + a.h * 0.06);
 
     // 下段: 位置1〜Nのスマホの見本(縦長の角丸)。波や虹が端末を渡っていく様子が見える
     const rowY = a.y + topH + a.h * 0.13, rowH = a.h - (rowY - a.y);
