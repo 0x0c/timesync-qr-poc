@@ -124,7 +124,13 @@ function simOutlier(camFps, trueOffset, seed, outlierRate) {
   // ペイロード
   const a = { ms0: 123456, k0: 4000, P: 16.667, gmin: 3, gmax: 5, seed: 987654321, startMs: 130000, loop: true };
   const d = G.decode(G.encode(a));
-  assert.deepStrictEqual(d, { ms0: 123456, k0: 4000, P: 16.667, gmin: 3, gmax: 5, seed: 987654321, startMs: 130000, loop: true });
+  assert.deepStrictEqual(d, { ms0: 123456, k0: 4000, P: 16.667, gmin: 3, gmax: 5, seed: 987654321, startMs: 130000, loop: true, hop: 0, errMs: 0 });
+  // マスターが出すときは段数・累積誤差を付けない(PR 15 の形式のまま)
+  assert.strictEqual(G.encode(a), 'P2,123456,4000,16667,3,5,987654321,130000,1');
+  // 中継(同期済みスマホが出す): 段数と累積誤差(切り上げ)が付く
+  const r = G.encode(Object.assign({}, a, { hop: 2, errMs: 12.3 }));
+  assert.strictEqual(r, 'P2,123456,4000,16667,3,5,987654321,130000,1,2,13');
+  assert.deepStrictEqual(G.decode(r), Object.assign({}, d, { hop: 2, errMs: 13 }));
   assert.strictEqual(G.decode('P1,1,2'), null);
   // Gray コード: 隣り合う値(4095→0 の折り返しも)で1ビットだけ違う
   for (let k = 0; k < G.MOD; k++) {
@@ -179,7 +185,7 @@ function simOutlier(camFps, trueOffset, seed, outlierRate) {
     const c = jsQR(img, IW, IH, { inversionAttempts: 'dontInvert' });
     tot++;
     if (!c) continue;
-    assert.deepStrictEqual(G.decode(c.data), a);
+    assert.deepStrictEqual(G.decode(c.data), d);
     const L = c.location, r = G.sample(img, IW, IH, [L.topLeftCorner, L.topRightCorner, L.bottomRightCorner, L.bottomLeftCorner]);
     assert(r, 'カウンタ帯を読めない');
     assert(r.k === k || r.k === (k + 1) % G.MOD, '読み違い: ' + r.k + ' (正 ' + k + ')');

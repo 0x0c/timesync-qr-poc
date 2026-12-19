@@ -35,7 +35,7 @@
   <div id="tinfo"><small>QRはまだ表示していません</small></div>
   <div class="row"><button id="toggle">QRを隠す</button><button id="fs">全画面</button></div>
   <div class="row">台数 <input id="demoN" type="number" value="3" min="1" max="12"> 小窓 <input id="demoPip" type="number" value="1" min="1" max="12">台目 <label><input id="demoSound" type="checkbox" style="width:auto"> 音</label></div>
-  <div class="row">コード <select id="codeType"><option value="gray" selected>独自(QR+Grayカウンタ)</option><option value="qr">QR(従来)</option><option value="dm">Data Matrix</option></select></div>
+  <div class="row">コード <select id="codeType"></select></div>
   <div class="row">切り替え <input id="fps" type="number" value="15" min="5" max="30"> 回/秒</div>
   <div class="row"><button id="hardReload" title="キャッシュを消して最新版を読み直す">最新版に更新</button><a href="phone.html" style="color:#8bf">スマホ側のページ(phone.html)へ</a></div>
   <small>「QR表示開始」でQRを出し始め、その時点から指定秒後をショー開始Tとして QR に載せます。
@@ -47,7 +47,7 @@
  * GitHub Pages はデプロイごとに Last-Modified が変わるので、それを ?v= に付けて読み込む。 */
 (function () {
   const v = Date.parse(document.lastModified) || Date.now();
-  const files = ['vendor/qrcode.js', 'vendor/zxing-wasm/full.js', 'js/zx.js', 'js/qrdraw.js', 'js/common.js', 'js/gray.js', 'js/demo-fx.js', 'js/master-demo.js', 'js/master.js', 'js/reload.js'];
+  const files = ['vendor/qrcode.js', 'vendor/zxing-wasm/full.js', 'js/zx.js', 'js/qrdraw.js', 'js/common.js', 'js/gray.js', 'js/codegen.js', 'js/demo-fx.js', 'js/master-demo.js', 'js/master.js', 'js/reload.js'];
   (function next(i) {
     if (i >= files.length) return;
     const s = document.createElement('script');

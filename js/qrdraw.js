@@ -1,4 +1,4 @@
-/* QRをcanvasに描く(master.html と phone.html の中継QRで共通)。vendor/qrcode.js が先に読み込まれている前提 */
+/* QRをcanvasに描く(js/codegen.js の QR(従来)方式と、中継画面の「ページのQR」)。vendor/qrcode.js が先に読み込まれている前提 */
 window.SPQR = {
   draw(cv, text, px) {
     const ctx = cv.getContext('2d');
