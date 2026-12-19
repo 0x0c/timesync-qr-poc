@@ -81,7 +81,7 @@
   function stopCamera() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
 
   async function begin() {
-    $('start').hidden = true; $('again').hidden = true; sync = null; flash.style.display = 'none'; $('clock').hidden = true; video.hidden = false; $('demoBox').hidden = true; window.SPDemo && SPDemo.stop();
+    $('start').hidden = true; $('again').hidden = true; sync = null; flash.style.display = 'none'; $('clock').hidden = true; video.hidden = false; $('demoBox').hidden = true; window.SPDemo && SPDemo.reset();
     est = new SP.OffsetEstimator(); decoded = tried = decodeMsSum = 0; lastPayload = null; mode = 0;
     try { await startCamera(); } catch (e) { status('カメラを起動できません'); log(String(e) + '\n(HTTPS または localhost で開いているか確認)'); $('start').hidden = false; return; }
     try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* 未対応は無視 */ }
@@ -151,15 +151,15 @@
     $('clockVal').textContent = (now / 1000).toFixed(2) + ' s';
     if (!sync.startMs) { status('同期済み(±' + sync.halfWidth.toFixed(0) + 'ms)/ 曲の開始時刻は未設定'); requestAnimationFrame(tick); return; }
     const el = now - sync.startMs;
-    const col = SP.colorAt(el);
     if (el < 0) {
-      flash.style.display = 'none';
       status('同期済み(±' + sync.halfWidth.toFixed(0) + 'ms)\n開始まで ' + (-el / 1000).toFixed(1) + ' 秒');
-    } else if (col) {
-      flash.style.display = 'block'; flash.style.background = col;
+    } else if (el < SPFx.SHOW_MS) {
+      status('ショー中(' + (el / 1000).toFixed(1) + ' / ' + SPFx.SHOW_MS / 1000 + ' 秒)');
     } else {
-      flash.style.display = 'none'; status('終了');
+      status('終了');
     }
+    // T から30秒間、ショー画面(js/demo.js)を自動で全画面表示する
+    SPDemo.auto(now, sync.startMs);
     requestAnimationFrame(tick);
   }
 
@@ -168,7 +168,7 @@
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && sync) keepAwake(); });
   // デモモード(js/demo.js)から同期結果を読むための窓口
-  window.SPPhone = { showNow: () => (sync ? showNow() : null), halfWidth: () => (sync ? sync.halfWidth : 0), keepAwake };
+  window.SPPhone = { showNow: () => (sync ? showNow() : null), startMs: () => (sync ? sync.startMs : 0), halfWidth: () => (sync ? sync.halfWidth : 0), keepAwake };
 
   $('start').onclick = begin;
   $('again').onclick = begin;

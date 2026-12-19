@@ -1,11 +1,12 @@
-/* デモモード(スマホ側): 同期後、曲の開始時刻Tを待たずに「ショー時刻」だけで10秒の演出を繰り返す。
- * 全端末が同じ式で描くので、並べたスマホをビデオ通話や動画で見せると同期していることが一目で分かる。
+/* ショー画面(スマホ側): 同期後、ショー開始T になったら全画面でデモ映像(10秒の演出×3回=30秒)を流す。
+ * 全端末が「T からの経過時間」だけで同じ式を描くので、並べたスマホをビデオ通話や動画で見せると同期していることが一目で分かる。
  * 位置(左から何台目か)と台数を選ぶと、光の波が端末から端末へ流れ、音も順番に鳴る。演出の中身は js/demo-fx.js */
 (function () {
   const $ = (id) => document.getElementById(id);
   const cv = $('demoCv'), ctx = cv.getContext('2d');
   const beeper = new SPFx.Beeper();
   let on = false;
+  let dismissed = false;   // ショー中にタップで閉じたら、自動では開き直さない
 
   const SP_ = () => window.SPPhone;
   const pos = () => +$('demoPos').value;
@@ -13,29 +14,57 @@
 
   function draw() {
     if (!on) return;
-    const api = SP_(), now = api && api.showNow();
+    const api = SP_(), now = api && api.showNow(), T = api && api.startMs();
     if (now == null) { stop(); return; }
-    const W = innerWidth, H = innerHeight;
+    const W = innerWidth, H = innerHeight, m = Math.min(W, H);
     SPFx.fitCanvas(cv, W, H);
-    beeper.update(now, pos(), count());
-
-    SPFx.drawPhone(ctx, now, 0, 0, W, H, pos(), count(),
-      pos() + ' / ' + count() + ' 台目 ・ ±' + api.halfWidth().toFixed(0) + ' ms ・ タップで終了');
+    if (!T || now < T) {
+      // T前: 全画面で開始を待つ
+      ctx.fillStyle = '#0b1020'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '700 ' + Math.round(m * 0.07) + 'px system-ui,sans-serif';
+      ctx.fillText(T ? 'ショー開始まで' : 'ショー開始時刻が未設定', W / 2, H * 0.38);
+      if (T) {
+        ctx.font = '700 ' + Math.round(m * 0.22) + 'px ui-monospace,SFMono-Regular,Menlo,monospace';
+        ctx.fillText(((T - now) / 1000).toFixed(1), W / 2, H * 0.52);
+      }
+      ctx.font = Math.round(m * 0.045) + 'px system-ui,sans-serif';
+      ctx.fillText(pos() + ' / ' + count() + ' 台目 ・ タップで閉じる', W / 2, H - m * 0.05);
+    } else if (now - T >= SPFx.SHOW_MS) {
+      stop(); return;   // 30秒で終了
+    } else {
+      const rel = now - T;   // T からの経過ms(マスター側も同じ値で描く)
+      beeper.update(rel, pos(), count());
+      SPFx.drawPhone(ctx, rel, 0, 0, W, H, pos(), count(),
+        pos() + ' / ' + count() + ' 台目 ・ ±' + api.halfWidth().toFixed(0) + ' ms ・ タップで閉じる');
+    }
     requestAnimationFrame(draw);
   }
 
-  async function start() {
-    if (!SP_() || SP_().showNow() == null) return;
+  function open() {
+    if (on) return;
     on = true; $('demo').hidden = false;
-    if ($('demoSound').checked) await beeper.enable(); else beeper.disable();
-    try { await document.documentElement.requestFullscreen(); } catch (e) { /* iOSなど未対応は無視 */ }
     SP_().keepAwake();
     requestAnimationFrame(draw);
+  }
+  // ボタンから開く(ユーザー操作なので全画面と音が使える)
+  async function start() {
+    if (!SP_() || SP_().showNow() == null) return;
+    dismissed = false;
+    unlockAudio();
+    try { await document.documentElement.requestFullscreen(); } catch (e) { /* iOSなど未対応は無視 */ }
+    open();
   }
   function stop() {
     on = false; $('demo').hidden = true;
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
+  // phone.js から毎フレーム呼ばれる: ショー中なら自動で開く
+  function auto(now, T) {
+    if (T && now >= T && now - T < SPFx.SHOW_MS && !on && !dismissed) open();
+  }
+  // 音: ブラウザはユーザー操作のときにしか音を出せないので、チェックやボタンの操作で有効にする
+  function unlockAudio() { if ($('demoSound').checked) beeper.enable(); else beeper.disable(); }
 
   // 位置・台数の選択肢(1〜12)。選んだ値は次回のために保存
   ['demoPos', 'demoN'].forEach((id, j) => {
@@ -45,8 +74,8 @@
     sel.onchange = () => localStorage.setItem(id, sel.value);
   });
   $('demoSound').checked = localStorage.getItem('demoSound') === '1';
-  $('demoSound').onchange = () => localStorage.setItem('demoSound', $('demoSound').checked ? '1' : '0');
+  $('demoSound').onchange = () => { localStorage.setItem('demoSound', $('demoSound').checked ? '1' : '0'); unlockAudio(); };
   $('demoBtn').onclick = start;
-  $('demo').onclick = stop;
-  window.SPDemo = { start, stop };
+  $('demo').onclick = () => { dismissed = true; stop(); };
+  window.SPDemo = { start, stop, auto, reset: () => { dismissed = false; stop(); } };
 })();

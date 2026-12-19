@@ -1,4 +1,4 @@
-/* 共通ロジック: ペイロード形式・時計補正の推定・演出タイムライン
+/* 共通ロジック: ペイロード形式・時計補正の推定(演出は js/demo-fx.js)
  * ブラウザ(window.SP)と Node(require)の両方で使えます。 */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -53,17 +53,5 @@
     }
   }
 
-  /* ---------- 演出タイムライン ----------
-   * 曲の開始T からの経過ミリ秒で色を決める。全端末が同じ式なので通信なしでそろう。
-   * 0〜4秒: 1秒ごとに色が切り替わる / 4〜8秒: 250msごとの白黒フラッシュ / 8〜14秒: 色相が回る */
-  const PALETTE = ['#ff3b6b', '#ffb020', '#2ee6a8', '#3b82ff'];
-  function colorAt(elapsedMs) {
-    if (elapsedMs < 0) return null;
-    if (elapsedMs < 4000) return PALETTE[Math.floor(elapsedMs / 1000) % PALETTE.length];
-    if (elapsedMs < 8000) return Math.floor((elapsedMs - 4000) / 250) % 2 === 0 ? '#ffffff' : '#000000';
-    if (elapsedMs < 14000) return 'hsl(' + Math.floor(((elapsedMs - 8000) / 6000) * 720) % 360 + ',90%,55%)';
-    return null; // 終了
-  }
-
-  return { encode, decode, OffsetEstimator, colorAt };
+  return { encode, decode, OffsetEstimator };
 });

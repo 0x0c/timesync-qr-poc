@@ -1,11 +1,11 @@
-/* デモ演出(マスター側): 同期用QRを出したまま、空いた部分にスマホと同じデモ演出を出す。
- * マスターのショー時刻がそのまま基準なので、同期済みのスマホと同じ場面・同じ秒針角度になる。
+/* ショーの画面(マスター側): 同期用QRを出したまま、空いた部分にスマホと同じデモ映像を出す。
+ * ショー開始T からの経過時間が基準なので、同期済みのスマホと同じ場面・同じ秒針角度になる。
+ * T前は開始までのカウント、T から30秒でショー終了。
  * 下段には台数分のスマホの見本を並べ、各位置の端末がいま何色かを一覧で見せる。 */
 (function () {
   const $ = (id) => document.getElementById(id);
   const cv = $('fx'), ctx = cv.getContext('2d');
   const beeper = new SPFx.Beeper();
-  let on = false;
 
   const count = () => Math.min(12, Math.max(1, +$('demoN').value || 3));
 
@@ -38,9 +38,44 @@
     return { a: { x: pad, y: pad, w: W - pad * 2, h: pip.y - lab - pad * 2 }, pip };
   }
 
-  function draw(now) {
+  // T前: 開始までの残り時間
+  function drawWaiting(now, startMs) {
+    const W = innerWidth, H = innerHeight, n = count(), rem = (startMs - now) / 1000;
+    ctx.fillStyle = '#0b1020'; ctx.fillRect(0, 0, W, H);
+    const L = layout(W, H), a = L.a;
+    const say = (txt, x, y, size) => { ctx.font = '700 ' + Math.round(size) + 'px system-ui,sans-serif'; ctx.fillText(txt, x, y); };
+    ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (L.pip) {
+      const r = L.pip; roundRect(r.x, r.y, r.w, r.h, r.w * 0.08); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(128,128,128,.8)'; ctx.stroke();
+      say('待機中', r.x + r.w / 2, r.y + r.h / 2, r.w * 0.12);
+    }
+    if (a.w < 40 || a.h < 40) return;
+    const m = Math.min(a.w, a.h);
+    say('ショー開始まで', a.x + a.w / 2, a.y + a.h * 0.32, m * 0.09);
+    ctx.font = '700 ' + Math.round(m * 0.26) + 'px ui-monospace,SFMono-Regular,Menlo,monospace';
+    ctx.fillText(Math.max(0, rem).toFixed(1), a.x + a.w / 2, a.y + a.h * 0.55);
+    say('QRを読み取って同期してください(' + n + '台)', a.x + a.w / 2, a.y + a.h * 0.78, m * 0.05);
+  }
+
+  // ショー終了後
+  function drawEnded() {
+    const W = innerWidth, H = innerHeight, L = layout(W, H), a = L.a, m = Math.min(a.w, a.h);
+    ctx.fillStyle = '#0b1020'; ctx.fillRect(0, 0, W, H);
+    if (a.w < 40 || a.h < 40) return;
+    ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '700 ' + Math.round(m * 0.12) + 'px system-ui,sans-serif';
+    ctx.fillText('ショー終了', a.x + a.w / 2, a.y + a.h * 0.45);
+    ctx.font = Math.round(m * 0.05) + 'px system-ui,sans-serif';
+    ctx.fillText('「QR表示をやり直す」でもう一度', a.x + a.w / 2, a.y + a.h * 0.6);
+  }
+
+  // now: マスターのショー時刻, startMs: ショー開始T
+  function draw(showNow, startMs) {
     const W = innerWidth, H = innerHeight, n = count();
     SPFx.fitCanvas(cv, W, H);
+    if (showNow < startMs) { drawWaiting(showNow, startMs); return; }
+    if (showNow >= startMs + SPFx.SHOW_MS) { drawEnded(); return; }
+    const now = showNow - startMs;   // T からの経過ms。演出はこれだけで決まる(スマホ側も同じ)
     const t = SPFx.phase(now), s = SPFx.scene(t, 1, n);
     beeper.update(now, 1, n, (b) => b.key[0] !== 'w');   // 波の音はスマホ側に任せる
 
@@ -56,7 +91,7 @@
     if (s.text) SPFx.drawCountdown(ctx, s, a.x + a.w / 2, a.y + topH / 2, m * 0.42);
     else SPFx.drawSweep(ctx, now, a.x + a.w / 2, a.y + topH / 2, m * 0.36, fg);
 
-    // ショー時刻(ms)
+    // T からの経過時間(ms)
     ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '700 ' + Math.round(Math.min(a.w / 9, a.h * 0.08)) + 'px ui-monospace,SFMono-Regular,Menlo,monospace';
     ctx.fillText((now / 1000).toFixed(3) + ' s', a.x + a.w / 2, a.y + topH + a.h * 0.06);
@@ -90,15 +125,9 @@
     roundRect(r.x, r.y, r.w, r.h, rad); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(128,128,128,.8)'; ctx.stroke();
   }
 
-  async function set(v) {
-    on = v;
-    document.body.classList.toggle('demo', on);
-    $('demoT').textContent = on ? 'デモ演出を止める' : 'デモ演出を表示(D)';
-    if (on && $('demoSound').checked) await beeper.enable(); else beeper.disable();
-  }
-  $('demoT').onclick = () => set(!on);
-  $('demoSound').onchange = () => { if (on) set(true); };
-  addEventListener('keydown', (e) => { if (e.key === 'd' || e.key === 'D') set(!on); });
+  // 音: ブラウザはユーザー操作のときにしか音を出せないので、ボタンやチェックの操作で有効にする
+  function unlockAudio() { if ($('demoSound').checked) beeper.enable(); else beeper.disable(); }
+  $('demoSound').onchange = unlockAudio;
 
-  window.SPMasterDemo = { isOn: () => on, draw, set };
+  window.SPMasterDemo = { draw, unlockAudio };
 })();

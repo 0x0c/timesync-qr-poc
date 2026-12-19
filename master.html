@@ -12,6 +12,7 @@
   input{width:4em}
   .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
   small{color:#9ab}
+  #idle{color:#9ab;font-size:min(4vw,28px)}
   #fx{position:fixed;inset:0;width:100%;height:100%;display:none}
   body.demo #fx{display:block}
   body.demo #stage{background:transparent!important}
@@ -19,17 +20,17 @@
   @media (orientation:portrait){body.demo canvas#qr{left:50%;top:4vmin;transform:translateX(-50%);width:min(50vh,84vw);height:min(50vh,84vw)}}
 </style></head><body>
 <canvas id="fx"></canvas>
-<div id="stage"><canvas id="qr" width="1" height="1"></canvas></div>
+<div id="stage"><canvas id="qr" width="1" height="1" style="display:none"></canvas><div id="idle">「QR表示開始」を押すと、同期用のQRを表示します</div></div>
 <div id="ui">
   <b>マスター(ステージのスクリーン役)</b>
   <div id="clock">ショー時刻: -</div>
-  <div class="row">開始まで <input id="sec" type="number" value="30" min="5"> 秒 <button id="setT">曲の開始時刻Tを設定</button></div>
-  <div id="tinfo"><small>T: 未設定</small></div>
+  <div class="row">ショー開始まで <input id="sec" type="number" value="5" min="1"> 秒 <button id="setT">QR表示開始</button></div>
+  <div id="tinfo"><small>QRはまだ表示していません</small></div>
   <div class="row"><button id="toggle">QRを隠す</button><button id="fs">全画面</button><button id="hideui">UIを隠す(Hキー)</button></div>
-  <div class="row"><button id="demoT">デモ演出を表示(D)</button> 台数 <input id="demoN" type="number" value="3" min="1" max="12"> 小窓 <input id="demoPip" type="number" value="1" min="1" max="12">台目 <label><input id="demoSound" type="checkbox" style="width:auto"> 音</label></div>
+  <div class="row">台数 <input id="demoN" type="number" value="3" min="1" max="12"> 小窓 <input id="demoPip" type="number" value="1" min="1" max="12">台目 <label><input id="demoSound" type="checkbox" style="width:auto"> 音</label></div>
   <div class="row">QR更新 <input id="fps" type="number" value="15" min="5" max="30"> 回/秒</div>
-  <small>デモ演出中に「QRを隠す」と、演出を大きく出し、右にスマホの画面を小窓で表示します(実物のスマホと見比べる用)。</small><br>
-  <small>Tを過ぎると、この画面も演出色になります(スマホとの比較撮影用)。</small>
+  <small>「QR表示開始」でQRを出し始め、その時点から指定秒後をショー開始Tとして QR に載せます。
+  T から30秒間、スマホのデモ映像(10秒の演出×3回)を流します。「QRを隠す」と演出を大きく出し、スマホの画面を小窓で表示します。</small>
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="js/common.js"></script>
