@@ -217,8 +217,55 @@
    *   5〜8秒: 光の波が位置1→N へ流れる×2(自分の番で音、位置ごとに音程が上がる)
    *   8〜10秒: 位置ごとに色相をずらした虹が流れる
    * t: 周期内の経過ms, p: 位置(1〜n), n: 台数 */
+  /* 手で作った演出(キュー): show.cues = [{ at: 曲の鳴り始めからの ms, fx, c1, c2, rate }](at の順)。次のキューまで続く。全台が同じ表示。
+   * エディタ(editor.html)で作る。rate は拍の数(0.25 = 16分, 0.5 = 8分, 1 = 4分, 2 = 2拍, 4 = 1小節 …)
+   *   solid: c1 一色 / fade: c1 → c2(キューの長さで) / pulse: rate 拍ごとに c1 で光って c2 へ消える / strobe: rate 拍ごとに c1 と c2 を点滅
+   *   breath: rate 拍で c2 ↔ c1 をゆっくり往復 / rainbow: rate 拍で色相が一周 / rings: rate 拍ごとに輪が広がる(c1 の輪、c2 の背景)
+   *   stripes: 斜めの縞が rate 拍で1本ぶん流れる / split: 上下に分けて rate 拍ごとに入れ替え / wipe: rate 拍ごとに c1 が下から満ちる / black: 消灯 */
+  const FX = { solid: '一色', fade: 'フェード', pulse: 'パルス', strobe: '点滅', breath: '呼吸', rainbow: '虹', rings: '輪', stripes: '縞', split: '上下', wipe: 'ワイプ', black: '消灯' };
+  const rgb = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); const v = m ? parseInt(m[1], 16) : 0; return [v >> 16 & 255, v >> 8 & 255, v & 255]; };
+  const mix = (a, b, k) => { const x = rgb(a), y = rgb(b); k = Math.max(0, Math.min(1, k)); return 'rgb(' + x.map((v, i) => Math.round(v + (y[i] - v) * k)).join(',') + ')'; };
+  const lum = (h) => { const [r, g, b] = rgb(h); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
+  function cueAt(show, t) { const c = show.cues; let i = -1; for (let k = 0; k < c.length; k++) if (c[k].at <= t) i = k; else break; return i; }
+  function cueScene(show, t) {
+    const cues = show.cues, i = cueAt(show, t);
+    if (i < 0) return { part: 'song', bg: '#000000' };
+    const q = cues[i], end = i + 1 < cues.length ? cues[i + 1].at : show.durMs, c1 = q.c1 || '#ffffff', c2 = q.c2 || '#000000';
+    const beat = 60000 / show.bpm, per = Math.max(20, beat * (q.rate || 1));
+    // 拍の位置: 解析した拍の時刻から(テンポの揺れに合わせる)。rate が1拍未満なら拍の間を等分
+    const bi = last(show.beats, t), b0 = bi >= 0 ? show.beats[bi] : 0, bl = bi >= 0 && bi + 1 < show.beats.length ? show.beats[bi + 1] - b0 : beat;
+    const r = q.rate || 1;
+    let ph;   // rate 拍の周期の中の位置 0〜1
+    if (r < 1) ph = (((t - b0) / bl) % r) / r;
+    else { const qi = bi >= 0 ? last(show.beats, q.at) : 0, k = Math.max(0, bi - Math.max(0, qi)); ph = ((k % r) + (t - b0) / bl) / r; ph = ph - Math.floor(ph); }
+    const out = (bg, light, paint) => ({ part: 'song', bg, light, paint });
+    switch (q.fx) {
+      case 'black': return out('#000000', false);
+      case 'fade': return out(mix(c1, c2, (t - q.at) / Math.max(1, end - q.at)), lum(c1) > 0.6);
+      case 'pulse': return out(mix(c2, c1, Math.exp(-ph * r * bl / Math.max(60, Math.min(per, beat) * 0.35))), lum(c1) > 0.6 && ph < 0.2);
+      case 'strobe': return out(ph < 0.45 ? c1 : c2, ph < 0.45 && lum(c1) > 0.6);
+      case 'breath': return out(mix(c2, c1, 0.5 - 0.5 * Math.cos(2 * Math.PI * ph)), false);
+      case 'rainbow': return out(hsl(ph * 360, 90, 55), true);
+      case 'rings': return out(c2, false, (c, W, H) => {
+        const m = Math.hypot(W, H) / 2; c.strokeStyle = c1;
+        for (let k = 0; k < 2; k++) { const u = (ph + k * 0.5) % 1; c.lineWidth = Math.min(W, H) * 0.12 * (1 - u); c.globalAlpha = 1 - u; c.beginPath(); c.arc(W / 2, H / 2, u * m, 0, 7); c.stroke(); }
+        c.globalAlpha = 1;
+      });
+      case 'stripes': return out(c2, false, (c, W, H) => {
+        const sw = Math.max(W, H) / 3, R = Math.hypot(W, H);
+        c.save(); c.fillStyle = c1; c.translate(W / 2, H / 2); c.rotate(-Math.PI / 5);
+        for (let k = -6; k <= 6; k++) c.fillRect((k + ph) * sw - sw * 0.25, -R, sw * 0.5, 2 * R);
+        c.restore();
+      });
+      case 'split': { const k = Math.floor(((t - q.at) / per)) % 2; return out(c2, false, (c, W, H) => { c.fillStyle = c1; c.fillRect(0, k ? H / 2 : 0, W, H / 2); }); }
+      case 'wipe': return out(c2, false, (c, W, H) => { c.fillStyle = c1; c.fillRect(0, H * (1 - ph), W, H * ph); });
+      default: return out(c1, lum(c1) > 0.6);
+    }
+  }
+
   function scene(t, p, n) {
-    if (song) return songScene(song.show, t + ((song.tpl && song.tpl.offsetMs) || 0), p, n);
+    // 曲の演出は全台が同じ表示(位置や台数で変えるのはデモ表示だけ)。手で作ったキューがあればそれを使う
+    if (song) { const ts = t + ((song.tpl && song.tpl.offsetMs) || 0); return song.show.cues && song.show.cues.length ? cueScene(song.show, ts) : songScene(song.show, ts, 1, 1); }
     if (t < 3000) {
       const k = Math.floor(t / 1000);
       return { part: 'count', bg: '#0b1020', text: String(3 - k), ring: 1 - (t % 1000) / 1000, beep: { key: 'c' + k, at: k * 1000, freq: 880 } };
@@ -321,5 +368,5 @@
     cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  window.SPFx = { nextChange: (rel) => { if (song) return songNext(song.show, rel + ((song.tpl && song.tpl.offsetMs) || 0)); const t = ((rel % CYCLE) + CYCLE) % CYCLE; return [3000, 5000, 8000, CYCLE].find((v) => v > t) - t; }, CYCLE, SHOW_MS, showLen, setSong, song: () => song, songScene, scene, phase, Beeper, drawCountdown, drawSweep, drawPhone, fitCanvas };
+  window.SPFx = { FX, cueScene, nextChange: (rel) => { if (song) { const ts = rel + ((song.tpl && song.tpl.offsetMs) || 0), cs = song.show.cues; if (cs && cs.length) { const nx = cs.find((q) => q.at > ts); return nx ? nx.at - ts : null; } return songNext(song.show, ts); } const t = ((rel % CYCLE) + CYCLE) % CYCLE; return [3000, 5000, 8000, CYCLE].find((v) => v > t) - t; }, CYCLE, SHOW_MS, showLen, setSong, song: () => song, songScene, scene, phase, Beeper, drawCountdown, drawSweep, drawPhone, fitCanvas };
 })();
