@@ -9,6 +9,11 @@
   canvas{image-rendering:pixelated;width:min(80vh,80vw);height:min(80vh,80vw);background:#fff}
   #ui{position:fixed;left:8px;top:8px;background:rgba(0,0,0,.75);padding:8px 10px;border-radius:8px;max-width:340px;z-index:2}
   #ui.hide{display:none}
+  /* 最小化: 右上の小さなボタンだけにして、QRや演出にかからないようにする */
+  #uiMin{display:none}
+  #ui.min{left:auto;right:8px;padding:4px;background:rgba(0,0,0,.5)}
+  #ui.min > :not(#uiMin){display:none}
+  #ui.min #uiMin{display:inline-block;margin:0}
   button,input,select{font:inherit;padding:4px 8px;margin:2px 0}
   input{width:4em}
   .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
@@ -23,7 +28,8 @@
 <canvas id="fx"></canvas>
 <div id="stage"><canvas id="qr" width="1" height="1" style="display:none"></canvas><div id="idle">「QR表示開始」を押すと、同期用のQRを表示します</div></div>
 <div id="ui">
-  <b>マスター(ステージのスクリーン役)</b>
+  <button id="uiMin" title="設定を開く">⚙ 設定</button>
+  <div class="row"><b>マスター(ステージのスクリーン役)</b><button id="uiMinimize">最小化</button></div>
   <div id="clock">ショー時刻: -</div>
   <div class="row">ショー開始まで <input id="sec" type="number" value="5" min="1"> 秒 <button id="setT">QR表示開始</button></div>
   <div class="row">ショーの長さ <select id="showLen"><option value="30">30秒</option><option value="loop">無限ループ</option></select></div>
@@ -34,9 +40,18 @@
   <small>「QR表示開始」でQRを出し始め、その時点から指定秒後をショー開始Tとして QR に載せます。
   T から30秒間(「無限ループ」なら止めるまで)、スマホのデモ映像を流します。長さはQRに載るので、QR表示開始の前に選んでおいてください。「QRを隠す」と演出を大きく出し、スマホの画面を小窓で表示します。</small>
 </div>
-<script src="vendor/qrcode.js"></script>
-<script src="js/common.js"></script>
-<script src="js/demo-fx.js"></script>
-<script src="js/master-demo.js"></script>
-<script src="js/master.js"></script>
+<script>
+/* キャッシュ対策: HTMLだけ新しく、JSはブラウザに残った古い版、という食い違いを防ぐ。
+ * GitHub Pages はデプロイごとに Last-Modified が変わるので、それを ?v= に付けて読み込む。 */
+(function () {
+  const v = Date.parse(document.lastModified) || Date.now();
+  const files = ['vendor/qrcode.js', 'js/common.js', 'js/demo-fx.js', 'js/master-demo.js', 'js/master.js'];
+  (function next(i) {
+    if (i >= files.length) return;
+    const s = document.createElement('script');
+    s.src = files[i] + '?v=' + v; s.onload = s.onerror = () => next(i + 1);
+    document.body.appendChild(s);
+  })(0);
+})();
+</script>
 </body></html>
