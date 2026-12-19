@@ -188,4 +188,36 @@ function simOutlier(camFps, trueOffset, seed, outlierRate) {
   console.log('独自方式: 斜め0/30/45°・露光中の切り替えありの画像 ' + tot + ' 枚中 ' + reads + ' 枚で k か k+1 を読めた(誤読なし)');
   assert(reads >= tot * 0.9, '独自方式の読み取り率が低い');
 }
+// 7) ズーム(js/zoom.js): 切り出し範囲と自動ズーム
+{
+  const Z = require(path.join(__dirname, '../js/zoom.js'));
+  const r = Z.crop(1920, 1080, 4, 0.98, 0.5);   // 端に寄せても画面からはみ出さない
+  assert.strictEqual(r.sw, 480); assert.strictEqual(r.sx, 1440);
+  assert.strictEqual(Z.scaleOf(1920), 0.5); assert.strictEqual(Z.scaleOf(480), 2); assert.strictEqual(Z.scaleOf(200), 2);
+  assert.strictEqual(Z.searchRects(Z.crop(1920, 1080, 1, 0.5, 0.5)).length, 10);  // 全体 + 等倍タイル(3×3)
+  assert.strictEqual(Z.searchRects(Z.crop(1920, 1080, 2, 0.5, 0.5)).length, 2);   // 切り出し + 中央を2倍に拡大
+  const noOpt = { optMin: 1, optMax: 1 }, opt3 = { optMin: 1, optMax: 3 };
+  const at = (ux, uy, size) => ({ ux, uy, hx: size / 2 / 1920, hy: size / 2 / 1080, size });
+  // 中央の小さいコード(90px): 光学なしならデジタル4倍、光学3倍があれば光学3倍 + デジタル
+  let st = Z.auto({ z: 1, opt: 1, cx: 0.5, cy: 0.5 }, noOpt, at(0.5, 0.5, 90), 0, 1920, 1080);
+  assert.strictEqual(st.z, 4); assert.strictEqual(st.opt, 1);
+  st = Z.auto({ z: 1, opt: 1, cx: 0.5, cy: 0.5 }, opt3, at(0.5, 0.5, 90), 0, 1920, 1080);
+  assert.strictEqual(st.z, 4); assert.strictEqual(st.opt, 3); assert(Math.abs(Z.digital(st) - 4 / 3) < 1e-9);
+  // 光学で寄った後(コードは 270px に写る)は、それ以上動かない
+  const st2 = Z.auto(st, opt3, at(0.5, 0.5, 270), 0, 1920, 1080);
+  assert.strictEqual(st2.z, st.z); assert.strictEqual(st2.opt, st.opt);
+  // 端のコードは、光学で寄るとはみ出すので光学は控えめにし、デジタルの切り出しで追う
+  st = Z.auto({ z: 1, opt: 1, cx: 0.5, cy: 0.5 }, opt3, at(0.85, 0.5, 90), 0, 1920, 1080);
+  assert(st.opt < 1.3, '端のコードで光学ズームしすぎ: ' + st.opt);
+  assert(st.cx > 0.85 && Z.digital(st) > 1);
+  // 大きく写っているコードでは寄らない
+  st = Z.auto({ z: 1, opt: 1, cx: 0.5, cy: 0.5 }, opt3, at(0.5, 0.5, 500), 0, 1920, 1080);
+  assert.strictEqual(st.z, 1);
+  // 見失ったら(MISS_OUT フレーム)1段引く。引くときは光学から戻す
+  st = { z: 4, opt: 3, cx: 0.7, cy: 0.5 };
+  assert.deepStrictEqual(Z.auto(st, opt3, null, Z.MISS_OUT - 1, 1920, 1080), st);
+  const out = Z.auto(st, opt3, null, Z.MISS_OUT, 1920, 1080);
+  assert.strictEqual(out.z, 2.5); assert.strictEqual(out.opt, 2.5); assert(out.cx < 0.7);
+  console.log('ズーム: 切り出し・自動ズームの計算 OK');
+}
 console.log('ALL OK');
