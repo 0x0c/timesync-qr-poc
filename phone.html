@@ -10,11 +10,15 @@
   button.sub{background:#2b3558}
   #status{font-size:20px;font-weight:700}
   pre{margin:0;padding:8px;background:#121a33;border-radius:8px;font-size:12px;white-space:pre-wrap}
+  #clock{text-align:center;padding:8px 0}
+  #clock small{display:block;font-size:14px;opacity:.7}
+  #clockVal{font:700 clamp(36px,14vw,72px)/1.1 ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
   #flash{position:fixed;inset:0;display:none;z-index:9}
   .row{display:flex;gap:8px;flex-wrap:wrap}
 </style></head><body>
 <div id="wrap">
   <div id="status">待機中</div>
+  <div id="clock" hidden><small>同期後のショー時刻</small><span id="clockVal"></span></div>
   <video id="v" playsinline muted></video>
   <div class="row">
     <button id="start">カメラを起動して同期</button>
