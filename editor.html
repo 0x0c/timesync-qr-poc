@@ -39,7 +39,7 @@
   <div id="left">
     <video id="v" controls playsinline></video>
     <div id="now"></div>
-    <div class="hint">Space: 再生/停止 ・ ←→: 1拍 (Shift: 1小節) ・ A: 再生位置にキューを追加 ・ Delete: 選んだキューを消す ・ 1〜9,0: 選んだキューの演出 ・ C/V: コピー/再生位置に貼り付け ・ Z: 元に戻す ・ T: タップでテンポ ・ タイムライン: クリックで移動、キューをクリックで選ぶ、キューの中をドラッグで動かす、左端・右端をドラッグで伸び縮み(前後のキューとは重ならない。すき間は消灯)、ホイールで拡大、Shift+ホイールで横移動</div>
+    <div class="hint">Space: 再生/停止 ・ ←→: 1拍 (Shift: 1小節) ・ A: 再生位置にキューを追加(右の演出ボタンをタイムラインへドラッグしても追加) ・ Esc/関係ない所をクリック: 選択を外す ・ Delete: 選んだキューを消す ・ 1〜9,0: 選んだキューの演出 ・ C/V: コピー/再生位置に貼り付け ・ Z: 元に戻す ・ T: タップでテンポ ・ タイムライン: クリックで移動、キューをクリックで選ぶ、キューの中をドラッグで動かす、左端・右端をドラッグで伸び縮み(前後のキューとは重ならない。すき間は消灯)、ホイールで拡大、Shift+ホイールで横移動</div>
   </div>
   <canvas id="phone"></canvas>
   <div id="panel">
@@ -105,7 +105,7 @@ function setSong(d) {
   if (saved && confirmRestore(saved)) song.show.cues = JSON.parse(saved);
   const on = localStorage.getItem('edOnset:' + song.id);
   $('onset').value = on != null ? on : song.tpl.onsetSec.toFixed(2);
-  SPFx.setSong(song); sel = -1; hist = []; view = { a: -2000, b: Math.min(song.show.durMs, 60000) }; panel();
+  SPFx.setSong(song); sel = -1; hist = []; view = { a: minT(), b: minT() + Math.min(song.show.durMs, 60000) }; panel();
 }
 // ---------- 拍の区切り ----------
 // 解析した小節頭が、拍の何番目から始まるか(拍子4のときの位相)
@@ -160,37 +160,52 @@ function snapshot() { hist.push(JSON.stringify(cues())); if (hist.length > 100) 
 // ---------- 時刻 ----------
 const songT = () => (v.currentTime - +$('onset').value) * 1000;   // 曲の鳴り始めからの ms
 const seekSong = (t) => { v.currentTime = Math.max(0, t / 1000 + +$('onset').value); };
+const minT = () => -(+$('onset').value || 0) * 1000;   // 動画の先頭(曲の鳴り始めからの ms。負)
+// 曲の鳴り始めより前(動画の先頭〜)は、最初の間隔で前へのばした区切りを足す
+function ext(g) {
+  if (g.length < 2) return g;
+  const d = g[1] - g[0], pre = []; if (d <= 0) return g;
+  for (let x = g[0] - d; x >= minT() - d; x -= d) pre.unshift(x);
+  return pre.concat(g);
+}
+const beatsX = () => ext(song.show.beats), barsX = () => ext(song.show.bars);
 function grid() {
-  const sh = song.show, m = $('snap').value;
-  if (m === 'bar') return sh.bars;
-  if (m === 'beat') return sh.beats;
-  if (m === 'half') { const g = []; sh.beats.forEach((b, i) => { g.push(b); if (i + 1 < sh.beats.length) g.push((b + sh.beats[i + 1]) / 2); }); return g; }
+  const m = $('snap').value;
+  if (m === 'bar') return barsX();
+  if (m === 'beat') return beatsX();
+  if (m === 'half') { const b = beatsX(), g = []; b.forEach((x, i) => { g.push(x); if (i + 1 < b.length) g.push((x + b[i + 1]) / 2); }); return g; }
   return null;
 }
-function snap(t) { const g = grid(); if (!g) return Math.round(t); let best = g[0]; for (const x of g) if (Math.abs(x - t) < Math.abs(best - t)) best = x; return Math.round(best); }
-function stepBeat(t, d, unit) { const g = unit === 'bar' ? song.show.bars : song.show.beats; let i = 0; while (i < g.length && g[i] <= t + 1) i++; i = d > 0 ? i : i - 2; return g[Math.max(0, Math.min(g.length - 1, i))]; }
+function snap(t) {
+  const g = grid(); if (!g) return Math.round(t);
+  let best = g[0]; for (const x of g) if (Math.abs(x - t) < Math.abs(best - t)) best = x; return Math.round(Math.max(minT(), best));
+}
+function stepBeat(t, d, unit) { const g = unit === 'bar' ? barsX() : beatsX(); let i = 0; while (i < g.length && g[i] <= t + 1) i++; i = d > 0 ? i : i - 2; return Math.max(minT(), g[Math.max(0, Math.min(g.length - 1, i))]); }
 
 // ---------- 動画 ----------
 $('file').onchange = () => { const f = $('file').files[0]; if (f) v.src = URL.createObjectURL(f); };
 addEventListener('dragover', (e) => e.preventDefault());
-addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (!f) return; if (/json/.test(f.type) || /\.json$/.test(f.name)) f.text().then((t) => setSong(JSON.parse(t))); else v.src = URL.createObjectURL(f); });
+addEventListener('drop', (e) => { e.preventDefault(); dropX = null; const f = e.dataTransfer.files[0]; if (!f) return; if (/json/.test(f.type) || /\.json$/.test(f.name)) f.text().then((t) => setSong(JSON.parse(t))); else v.src = URL.createObjectURL(f); });
 $('speed').onchange = () => { v.playbackRate = +$('speed').value; };
 $('onset').onchange = () => song && localStorage.setItem('edOnset:' + song.id, $('onset').value);
 document.querySelectorAll('[data-n]').forEach((b) => { b.onclick = () => { $('onset').value = (+$('onset').value + +b.dataset.n).toFixed(2); $('onset').onchange(); }; });
 
 // ---------- キューの操作 ----------
-function add(at) {
+function add(at, fx) {
   if (!song) return;
   snapshot();
   const cs = cues(), a = snap(at), pi = cs.map((q) => q.at <= a).lastIndexOf(true), prev = cs[pi], next = cs[pi + 1];
   // 長さは 4小節(次のキューがそれより前ならそこまで)。前のキューの途中に置いたら、前のキューはそこで終わる
   const end = Math.min(next ? next.at : song.show.durMs, snap(a + barLen() * 4));
   if (prev && endOf(pi) > a) prev.end = a;
-  const q = Object.assign(prev ? Object.assign({}, prev) : { fx: 'pulse', c1: '#ffffff', c2: '#000000', rate: 1 }, { at: a, end: Math.max(end, a + 50) });
+  const q = Object.assign(prev ? Object.assign({}, prev) : { fx: 'pulse', c1: '#ffffff', c2: '#000000', rate: 1 }, { at: a, end: Math.max(end, a + 50) }, fx ? { fx } : {});
   cs.push(q); changed(); sel = cues().indexOf(q); panel();
 }
 function setSel(f) { const q = cues()[sel]; if (!q) return; snapshot(); f(q); changed(); sel = cues().indexOf(q); panel(); }
-FXK.forEach((k, i) => { const b = document.createElement('button'); b.textContent = (i < 10 ? ((i + 1) % 10) + ' ' : '') + SPFx.FX[k]; b.dataset.fx = k; b.onclick = () => setSel((q) => { q.fx = k; }); $('fxBtns').appendChild(b); });
+FXK.forEach((k, i) => { const b = document.createElement('button'); b.textContent = (i < 10 ? ((i + 1) % 10) + ' ' : '') + SPFx.FX[k]; b.dataset.fx = k; b.onclick = () => setSel((q) => { q.fx = k; });
+  // タイムラインへドラッグ&ドロップで、その位置にこの演出のキューを追加
+  b.draggable = true; b.title = 'タイムラインへドラッグで追加'; b.ondragstart = (e) => { e.dataTransfer.setData('text/x-fx', k); e.dataTransfer.effectAllowed = 'copy'; };
+  $('fxBtns').appendChild(b); });
 $('c1').oninput = () => setSel((q) => { q.c1 = $('c1').value; });
 $('c2').oninput = () => setSel((q) => { q.c2 = $('c2').value; });
 $('rate').onchange = () => setSel((q) => { q.rate = +$('rate').value; });
@@ -227,6 +242,7 @@ addEventListener('keydown', (e) => {
   else if (/^[0-9]$/.test(k)) { const i = (+k + 9) % 10; if (FXK[i]) setSel((q) => { q.fx = FXK[i]; }); }
   else if (k === 'c') { if (cues()[sel]) clip = Object.assign({}, cues()[sel], { len: endOf(sel) - cues()[sel].at }); }
   else if (k === 'v') { if (clip) { snapshot(); const a = snap(songT()), len = clip.len || barLen() * 4, q = Object.assign({}, clip, { at: a, end: a + len }); delete q.len; cues().push(q); changed(); sel = cues().indexOf(q); panel(); } }
+  else if (k === 'Escape') unselect();
   else if (k === 'z') { if (hist.length) { song.show.cues = JSON.parse(hist.pop()); sel = -1; changed(); } }
 });
 
@@ -236,7 +252,7 @@ tl.addEventListener('wheel', (e) => {
   e.preventDefault(); if (!song) return;
   const W = tl.clientWidth, span = view.b - view.a;
   if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { const d = (e.deltaX || e.deltaY) / W * span; view.a += d; view.b += d; return; }
-  const at = T(e.offsetX, W), k = Math.exp(e.deltaY * 0.002), ns = Math.max(2000, Math.min(song.show.durMs + 4000, span * k));
+  const at = T(e.offsetX, W), k = Math.exp(e.deltaY * 0.002), ns = Math.max(2000, Math.min(song.show.durMs - minT() + 4000, span * k));
   view.a = at - (at - view.a) * ns / span; view.b = view.a + ns;
 }, { passive: false });
 const CUE_Y = 70, CUE_H = 50;
@@ -251,6 +267,14 @@ function hit(e) {
   }
   return null;
 }
+// 関係ない所(タイムラインのキューの外・動画・余白など)をクリックすると選択を外す。右のパネルの中は外さない
+function unselect() { if (sel < 0) return; sel = -1; panel(); }
+addEventListener('mousedown', (e) => { if (e.target === tl || $('panel').contains(e.target)) return; unselect(); });
+let dropX = null;
+const isFx = (e) => [...e.dataTransfer.types].includes('text/x-fx');
+tl.addEventListener('dragover', (e) => { if (!song || !isFx(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; dropX = snap(T(e.offsetX, tl.clientWidth)); });
+tl.addEventListener('dragleave', () => { dropX = null; });
+tl.addEventListener('drop', (e) => { if (!song || !isFx(e)) return; e.preventDefault(); e.stopPropagation(); dropX = null; add(T(e.offsetX, tl.clientWidth), e.dataTransfer.getData('text/x-fx')); });
 tl.addEventListener('mousedown', (e) => {
   if (!song) return;
   const W = tl.clientWidth, t = T(e.offsetX, W), h = hit(e);
@@ -258,10 +282,10 @@ tl.addEventListener('mousedown', (e) => {
     const cs = cues(), q = cs[h.i];
     snapshot(); sel = h.i; panel();
     q.end = endOf(h.i);   // 終わりを固定してから動かす
-    drag = { q, mode: h.mode, off: t - q.at, len: q.end - q.at, lo: h.i > 0 ? endOf(h.i - 1) : -Infinity, hi: cs[h.i + 1] ? cs[h.i + 1].at : song.show.durMs };
+    drag = { q, mode: h.mode, off: t - q.at, len: q.end - q.at, lo: h.i > 0 ? endOf(h.i - 1) : minT(), hi: cs[h.i + 1] ? cs[h.i + 1].at : song.show.durMs };
     return;
   }
-  seekSong(t);
+  unselect(); seekSong(t);
 });
 tl.addEventListener('mousemove', (e) => { if (drag || !song) return; const h = hit(e); tl.style.cursor = !h ? 'crosshair' : h.mode === 'move' ? 'grab' : 'ew-resize'; });
 addEventListener('mousemove', (e) => {
@@ -269,15 +293,15 @@ addEventListener('mousemove', (e) => {
   const r = tl.getBoundingClientRect(), t = T(e.clientX - r.left, tl.clientWidth), q = drag.q, MIN = 50;
   if (drag.mode === 'move') {
     let a = snap(t - drag.off);
-    a = Math.max(drag.lo === -Infinity ? 0 : drag.lo, Math.min(drag.hi - drag.len, a));
+    a = Math.max(drag.lo, Math.min(drag.hi - drag.len, a));
     q.at = Math.round(a); q.end = Math.round(a + drag.len);
-  } else if (drag.mode === 'start') q.at = Math.round(Math.max(drag.lo === -Infinity ? 0 : drag.lo, Math.min(q.end - MIN, snap(t))));
+  } else if (drag.mode === 'start') q.at = Math.round(Math.max(drag.lo, Math.min(q.end - MIN, snap(t))));
   else q.end = Math.round(Math.min(drag.hi, Math.max(q.at + MIN, snap(t))));
   panel();
 });
 addEventListener('mouseup', () => { if (drag) { changed(); sel = cues().indexOf(drag.q); panel(); drag = null; } });
 
-const fmt = (ms) => { const s = Math.max(0, ms) / 1000, m = Math.floor(s / 60); return m + ':' + (s - m * 60).toFixed(2).padStart(5, '0'); };
+const fmt = (ms) => { const s = Math.abs(ms) / 1000, m = Math.floor(s / 60); return (ms < -5 ? '-' : '') + m + ':' + (s - m * 60).toFixed(2).padStart(5, '0'); };
 function drawTimeline() {
   const W = tl.clientWidth, H = 170; SPFx.fitCanvas(tl, W, H);
   tctx.fillStyle = '#080c18'; tctx.fillRect(0, 0, W, H);
@@ -285,12 +309,15 @@ function drawTimeline() {
   const sh = song.show, t = songT();
   // 再生位置が画面の外に出たら追う(再生中)
   if (!v.paused && (t > view.b - (view.b - view.a) * 0.1 || t < view.a)) { const sp = view.b - view.a; view.a = t - sp * 0.2; view.b = view.a + sp; }
+  // 曲の鳴り始めより前(動画の前置き)は少し明るく塗る
+  { const x0 = Math.max(0, X(minT(), W)), x1 = X(0, W); if (x1 > 0) { tctx.fillStyle = 'rgba(255,255,255,.05)'; tctx.fillRect(x0, 0, x1 - x0, H); tctx.fillStyle = 'rgba(255,255,255,.45)'; tctx.font = '11px system-ui'; if (x1 - x0 > 110) tctx.fillText('曲の鳴り始めより前', x0 + 4, 150); } }
   // 構成の目安(自動の解析)
   sh.sections.forEach((q) => { const a = X(q.at, W), b = X(q.end, W); if (b < 0 || a > W) return; tctx.fillStyle = 'rgba(255,255,255,.06)'; tctx.fillRect(a, 0, b - a - 1, 18); tctx.fillStyle = 'rgba(255,255,255,.6)'; tctx.font = '11px system-ui'; tctx.fillText((ROLE[q.role] || q.label) + (q.last ? '★' : ''), a + 3, 13); });
   // 拍・小節
   const px = W / (view.b - view.a);
-  sh.beats.forEach((b) => { const x = X(b, W); if (x < 0 || x > W || px * 60000 / sh.bpm < 4) return; tctx.fillStyle = 'rgba(255,255,255,.12)'; tctx.fillRect(x, 20, 1, 140); });
-  sh.bars.forEach((b, i) => { const x = X(b, W); if (x < 0 || x > W) return; tctx.fillStyle = 'rgba(255,255,255,.35)'; tctx.fillRect(x, 20, 1, 140); if (px * 240000 / sh.bpm > 26 || i % 4 === 0) { tctx.fillStyle = 'rgba(255,255,255,.5)'; tctx.font = '10px system-ui'; tctx.fillText(String(i + 1), x + 2, 30); } });
+  beatsX().forEach((b) => { const x = X(b, W); if (x < 0 || x > W || px * 60000 / sh.bpm < 4) return; tctx.fillStyle = 'rgba(255,255,255,.12)'; tctx.fillRect(x, 20, 1, 140); });
+  const nPre = barsX().length - sh.bars.length;
+  barsX().forEach((b, i) => { const x = X(b, W); if (x < 0 || x > W) return; tctx.fillStyle = 'rgba(255,255,255,.35)'; tctx.fillRect(x, 20, 1, 140); i -= nPre; if (i >= 0 && (px * 240000 / sh.bpm > 26 || i % 4 === 0)) { tctx.fillStyle = 'rgba(255,255,255,.5)'; tctx.font = '10px system-ui'; tctx.fillText(String(i + 1), x + 2, 30); } });
   // 盛り上がり
   tctx.strokeStyle = 'rgba(120,200,255,.6)'; tctx.beginPath();
   const ev = sh.energy.v, hop = sh.energy.hopMs, i0 = Math.max(0, Math.floor(view.a / hop)), i1 = Math.min(ev.length, Math.ceil(view.b / hop));
@@ -307,19 +334,21 @@ function drawTimeline() {
     tctx.fillStyle = '#fff'; tctx.fillRect(a, CUE_Y - 4, 2, CUE_H + 8); tctx.fillStyle = 'rgba(255,255,255,.6)'; tctx.fillRect(b - 2, CUE_Y, 2, CUE_H);
   });
   if (!cs.length) { tctx.fillStyle = 'rgba(255,255,255,.5)'; tctx.font = '13px system-ui'; tctx.fillText('キューがありません(自動の演出)。A で再生位置に追加', 10, CUE_Y + 30); }
+  if (dropX != null) { const dx = X(dropX, W); tctx.fillStyle = 'rgba(59,110,245,.9)'; tctx.fillRect(dx - 1, CUE_Y - 6, 3, CUE_H + 12); tctx.font = '11px system-ui'; tctx.fillText('ここに追加', dx + 4, CUE_Y - 8); }
   // 再生位置
   const x = X(t, W); tctx.fillStyle = '#ffd400'; tctx.fillRect(x - 1, 0, 2, H);
   // 下: 全体の縮図
   tctx.fillStyle = 'rgba(255,255,255,.1)'; tctx.fillRect(0, H - 8, W, 8);
-  tctx.fillStyle = 'rgba(255,255,255,.35)'; tctx.fillRect(view.a / sh.durMs * W, H - 8, (view.b - view.a) / sh.durMs * W, 8);
-  tctx.fillStyle = '#ffd400'; tctx.fillRect(t / sh.durMs * W - 1, H - 8, 2, 8);
+  const all = sh.durMs - minT(), O = (x) => (x - minT()) / all * W;
+  tctx.fillStyle = 'rgba(255,255,255,.35)'; tctx.fillRect(O(view.a), H - 8, (view.b - view.a) / all * W, 8);
+  tctx.fillStyle = '#ffd400'; tctx.fillRect(O(t) - 1, H - 8, 2, 8);
 }
 function frame() {
   drawTimeline();
   const W = ph.clientWidth, H = ph.clientHeight; SPFx.fitCanvas(ph, W, H);
   if (song) {
     const t = songT();
-    if (t >= 0 && t < song.show.durMs) SPFx.drawPhone(pctx, t, 0, 0, W, H, 1, 1, '');
+    if ((t >= 0 || cues().length) && t < song.show.durMs) SPFx.drawPhone(pctx, t, 0, 0, W, H, 1, 1, t < 0 ? '曲の鳴り始めより前' : '');
     else { pctx.fillStyle = '#000'; pctx.fillRect(0, 0, W, H); }
     const nx = t >= 0 ? SPFx.nextChange(t) : null;
     $('now').textContent = '曲 ' + song.name + ' ・ ' + fmt(t) + ' / ' + fmt(song.show.durMs) + (nx != null ? ' ・ 次のキューまで ' + (nx / 1000).toFixed(1) + ' 秒' : '') + ' ・ 動画 ' + fmt(v.currentTime * 1000);
