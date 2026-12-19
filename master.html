@@ -31,7 +31,7 @@
   <div class="row"><b>マスター(ステージのスクリーン役)</b><button id="uiMinimize">最小化(H)</button></div>
   <div id="clock" style="white-space:pre-line">ショー時刻: -</div>
   <div class="row">ショー開始まで <input id="sec" type="number" value="5" min="1"> 秒 <button id="setT">QR表示開始</button></div>
-  <div class="row">ショーの長さ <select id="showLen"><option value="30">30秒</option><option value="loop">無限ループ</option></select></div>
+  <div class="row">ショーの長さ <select id="showLen"><option value="loop" selected>無限ループ</option><option value="30">30秒</option></select></div>
   <div id="tinfo"><small>QRはまだ表示していません</small></div>
   <div class="row"><button id="toggle">QRを隠す</button><button id="fs">全画面</button></div>
   <div class="row">台数 <input id="demoN" type="number" value="3" min="1" max="12"> 小窓 <input id="demoPip" type="number" value="1" min="1" max="12">台目 <label><input id="demoSound" type="checkbox" style="width:auto"> 音</label></div>
@@ -39,7 +39,7 @@
   <div class="row">切り替え <input id="fps" type="number" value="15" min="5" max="30"> 回/秒</div>
   <div class="row"><button id="hardReload" title="キャッシュを消して最新版を読み直す">最新版に更新</button><a href="phone.html" style="color:#8bf">スマホ側のページ(phone.html)へ</a></div>
   <small>「QR表示開始」でQRを出し始め、その時点から指定秒後をショー開始Tとして QR に載せます。
-  T から30秒間(「無限ループ」なら止めるまで)、スマホのデモ映像を流します。長さはQRに載るので、QR表示開始の前に選んでおいてください。
+  T から止めるまで(既定の「無限ループ」。「30秒」なら30秒間)、スマホのデモ映像を流します。長さはQRに載るので、QR表示開始の前に選んでおいてください。
   「コード」は同期用に出すコードの種類です(スマホは自動で判別します)。独自方式は露光中に切り替わったフレームでも読めます。Data Matrix はスマホ側で zxing-wasm を選んでいるときだけ読めます。「QRを隠す」と演出を大きく出し、スマホの画面を小窓で表示します。</small>
 </div>
 <script>
