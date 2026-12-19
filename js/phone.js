@@ -132,9 +132,8 @@
         '切り替え検出 ' + est.count + ' 回 / 平均デコード ' + (decodeMsSum / Math.max(1, tried)).toFixed(1) + ' ms\n' +
         (r ? '推定オフセット ' + r.offset.toFixed(1) + ' ms (±' + r.halfWidth.toFixed(1) + ' ms, ' + r.method + ')' : '推定中…') +
         (rvfcSupported ? '' : '\n※ requestVideoFrameCallback 非対応: 誤差が大きくなります'));
-    // 十分たまったら確定(切り替え10回以上 or 5秒経過で2回以上)
+    // 十分たまったら確定(切り替え10回以上 or 5秒経過で2回以上)。タイムアウトはなく、同期できるまで撮影を続ける
     if (r && (est.count >= 10 || (el >= 5 && est.count >= 2))) finish(r);
-    else if (el > 12) { scanning = false; stopCamera(); status('同期できませんでした'); $('again').hidden = false; }
   }
 
   function finish(r) {
