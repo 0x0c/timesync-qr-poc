@@ -39,7 +39,7 @@
   <div id="left">
     <video id="v" controls playsinline></video>
     <div id="now"></div>
-    <div class="hint">Space: 再生/停止 ・ ←→: 1拍 (Shift: 1小節) ・ A: 再生位置にキューを追加 ・ Delete: 選んだキューを消す ・ 1〜9,0: 選んだキューの演出 ・ C/V: コピー/再生位置に貼り付け ・ Z: 元に戻す ・ タイムライン: クリックで移動、キューをクリックで選ぶ、キューの中をドラッグで動かす、左端・右端をドラッグで伸び縮み(前後のキューとは重ならない。すき間は消灯)、ホイールで拡大、Shift+ホイールで横移動</div>
+    <div class="hint">Space: 再生/停止 ・ ←→: 1拍 (Shift: 1小節) ・ A: 再生位置にキューを追加 ・ Delete: 選んだキューを消す ・ 1〜9,0: 選んだキューの演出 ・ C/V: コピー/再生位置に貼り付け ・ Z: 元に戻す ・ T: タップでテンポ ・ タイムライン: クリックで移動、キューをクリックで選ぶ、キューの中をドラッグで動かす、左端・右端をドラッグで伸び縮み(前後のキューとは重ならない。すき間は消灯)、ホイールで拡大、Shift+ホイールで横移動</div>
   </div>
   <canvas id="phone"></canvas>
   <div id="panel">
@@ -53,6 +53,17 @@
       <option value="2">2拍</option><option value="4">1小節</option><option value="8">2小節</option><option value="16">4小節</option></select></label>
     <div style="display:flex;gap:4px"><button id="prevBeat">◀ 1拍</button><button id="nextBeat">1拍 ▶</button><button id="del">消す</button></div>
     <div class="hint">色1・色2の使い方: 一色=色1 / フェード=色1→色2 / パルス・点滅・呼吸=色1 と 色2(背景) / 輪・縞・上下・ワイプ=色1 の模様と 色2 の背景</div>
+    <hr style="border-color:#2b3558;width:100%">
+    <b>拍の区切り</b>
+    <label>テンポ <select id="gMode"><option value="auto">解析した拍</option><option value="const">一定</option></select></label>
+    <label>BPM <input type="number" id="gBpm" step="0.1" min="40" max="260"></label>
+    <label>1拍目 <span><input type="number" id="gFirst" step="1" style="width:6em"> ms</span></label>
+    <div style="display:flex;gap:4px;flex-wrap:wrap"><button id="gHere" title="再生位置を拍の頭にする(テンポ一定のとき)">再生位置を拍の頭に</button><button id="gTap" title="拍に合わせて4回以上押すと BPM を求める">タップ(T)</button></div>
+    <div style="display:flex;gap:4px"><button data-g="-10">−10ms</button><button data-g="10">+10ms</button></div>
+    <label>拍子 <select id="gMeter"><option value="4">4拍子</option><option value="3">3拍子</option><option value="2">2拍子</option><option value="6">6拍子</option></select></label>
+    <div style="display:flex;gap:4px"><button id="gPrev">◀ 小節頭</button><button id="gNext">小節頭 ▶</button></div>
+    <button id="gReset">解析した拍に戻す</button>
+    <div class="hint">拍の区切りは保存する JSON に入り、スマホの演出の拍(パルスや点滅の速さ)にも使われます。小節頭は1拍ずつずらせます。</div>
     <hr style="border-color:#2b3558;width:100%">
     <b>全体</b>
     <div id="stat" class="hint"></div>
@@ -86,12 +97,57 @@ function pickSong() {
 }
 function setSong(d) {
   song = d; song.show.cues = song.show.cues || [];
+  if (!song.show.beatsAuto) { song.show.beatsAuto = song.show.beats.slice(); song.show.bpmAuto = song.show.bpm; song.show.phaseAuto = barPhase(song.show); }
+  const g = localStorage.getItem('edGrid:' + d.id);
+  song.show.grid = g ? JSON.parse(g) : song.show.grid || { mode: 'auto', bpm: song.show.bpmAuto, first: song.show.beatsAuto[0] || 0, meter: 4, phase: song.show.phaseAuto || 0 };
+  applyGrid();
   const saved = localStorage.getItem('edCues:' + song.id);
   if (saved && confirmRestore(saved)) song.show.cues = JSON.parse(saved);
   const on = localStorage.getItem('edOnset:' + song.id);
   $('onset').value = on != null ? on : song.tpl.onsetSec.toFixed(2);
   SPFx.setSong(song); sel = -1; hist = []; view = { a: -2000, b: Math.min(song.show.durMs, 60000) }; panel();
 }
+// ---------- 拍の区切り ----------
+// 解析した小節頭が、拍の何番目から始まるか(拍子4のときの位相)
+function barPhase(sh) { const i = sh.beats.indexOf(sh.bars[0]); return i >= 0 ? i % 4 : 0; }
+function applyGrid() {
+  const sh = song.show, g = sh.grid;
+  if (g.mode === 'const') {
+    const per = 60000 / g.bpm, b = [];
+    let t0 = g.first; while (t0 - per > -per * 0.5) t0 -= per;   // 曲の頭までさかのぼる
+    for (let t = t0; t < sh.durMs; t += per) b.push(Math.round(t));
+    sh.beats = b; sh.bpm = +(+g.bpm).toFixed(2);
+  } else { sh.beats = sh.beatsAuto.slice(); sh.bpm = sh.bpmAuto; }
+  const m = g.meter || 4, ph = ((g.phase % m) + m) % m;
+  sh.bars = sh.beats.filter((_, i) => i % m === ph);
+  delete sh._barE; delete sh._plan;
+  $('gMode').value = g.mode; $('gBpm').value = (+g.bpm).toFixed(1); $('gFirst').value = Math.round(g.first); $('gMeter').value = String(m);
+  $('gBpm').disabled = $('gFirst').disabled = g.mode !== 'const';
+  localStorage.setItem('edGrid:' + song.id, JSON.stringify(g));
+  if (typeof panel === 'function') panel();
+}
+const G = (f) => { if (!song) return; f(song.show.grid); applyGrid(); };
+$('gMode').onchange = () => G((g) => { g.mode = $('gMode').value; if (g.mode === 'const' && !g.bpm) g.bpm = song.show.bpmAuto; });
+$('gBpm').onchange = () => G((g) => { g.bpm = Math.max(40, Math.min(260, +$('gBpm').value || g.bpm)); });
+$('gFirst').onchange = () => G((g) => { g.first = +$('gFirst').value || 0; });
+$('gHere').onclick = () => G((g) => { g.mode = 'const'; g.first = Math.round(songT()); });
+document.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => G((g) => { if (g.mode !== 'const') { g.mode = 'const'; g.bpm = song.show.bpm; g.first = song.show.beats[0]; } g.first += +b.dataset.g; }); });
+$('gMeter').onchange = () => G((g) => { g.meter = +$('gMeter').value; g.phase = 0; });
+$('gPrev').onclick = () => G((g) => { g.phase = (g.phase || 0) - 1; });
+$('gNext').onclick = () => G((g) => { g.phase = (g.phase || 0) + 1; });
+$('gReset').onclick = () => G((g) => { Object.assign(g, { mode: 'auto', bpm: song.show.bpmAuto, first: song.show.beatsAuto[0] || 0, meter: 4, phase: song.show.phaseAuto || 0 }); });
+// タップ: 拍に合わせて押すと BPM と拍の頭を求める(2秒あくとやり直し)
+let taps = [];
+function tap() {
+  if (!song) return;
+  const t = songT(); if (taps.length && t - taps[taps.length - 1] > 2000) taps = []; taps.push(t);
+  if (taps.length >= 4) {
+    const n = taps.length, d = (taps[n - 1] - taps[0]) / (n - 1);
+    let off = 0; taps.forEach((x, i) => { off += x - (taps[0] + d * i); }); off /= n;
+    G((g) => { g.mode = 'const'; g.bpm = +(60000 / d).toFixed(2); g.first = Math.round(taps[0] + off); });
+  }
+}
+$('gTap').onclick = tap;
 function confirmRestore(saved) { try { return JSON.parse(saved).length > 0; } catch (e) { return false; } }
 $('loadJson').onchange = async () => { const f = $('loadJson').files[0]; if (f) setSong(JSON.parse(await f.text())); };
 const cues = () => (song ? song.show.cues : []);
@@ -153,7 +209,7 @@ function panel() {
 }
 $('save').onclick = () => {
   if (!song) return;
-  const out = JSON.parse(JSON.stringify(song));
+  const out = JSON.parse(JSON.stringify(song)); delete out.show._barE; delete out.show._plan;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(out) + '\n'], { type: 'application/json' }));
   a.download = song.id + '.json'; a.click();
@@ -166,6 +222,7 @@ addEventListener('keydown', (e) => {
   if (k === ' ') { e.preventDefault(); v.paused ? v.play() : v.pause(); }
   else if (k === 'ArrowRight' || k === 'ArrowLeft') { e.preventDefault(); seekSong(stepBeat(songT(), k === 'ArrowRight' ? 1 : -1, e.shiftKey ? 'bar' : 'beat')); }
   else if (k === 'a' || k === 'A') add(songT());
+  else if (k === 't' || k === 'T') tap();
   else if (k === 'Delete' || k === 'Backspace') $('del').onclick();
   else if (/^[0-9]$/.test(k)) { const i = (+k + 9) % 10; if (FXK[i]) setSel((q) => { q.fx = FXK[i]; }); }
   else if (k === 'c') { if (cues()[sel]) clip = Object.assign({}, cues()[sel], { len: endOf(sel) - cues()[sel].at }); }
