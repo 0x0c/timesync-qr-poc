@@ -1,5 +1,5 @@
 /* 中継QR(スマホ側): 同期済みのスマホが、自分の時計(ショー時刻)でマスターと同じ形式の同期用コードを出す。
- * 方式は「コード」で選ぶ(既定は独自。描画は js/codegen.js でマスターと共通)。
+ * 方式は「コード」で選ぶ(既定は独自(Data Matrix土台)。描画は js/codegen.js でマスターと共通)。
  * 別のスマホはマスターの代わりにこの画面を撮れば同期できる(ショー開始T・ショーの長さも引き継ぐ)。
  * 「ページのQR」に切り替えると phone.html のURLのQRを出す(まだページを開いていない人に、標準カメラで読んでもらう)。
  * QRには段数(このスマホが何段目か)と累積誤差も載せる。読んだ端末は「段数+1」段目になり、誤差は足し算で積み重なる。 */
@@ -80,7 +80,7 @@
     if (wentFs && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
 
-  SPCode.bindSelect($('relayCode'), 'relayCodeType', () => code.reset());   // 方式(次回のために保存。既定は独自)
+  SPCode.bindSelect($('relayCode'), 'relayCodeType', () => code.reset());   // 方式(次回のために保存。既定は独自 Data Matrix土台)
   $('relayBtn').onclick = start;
   $('relayClose').onclick = stop;
   $('relayMode').onclick = () => setMode(mode === 'sync' ? 'url' : 'sync');

@@ -1,7 +1,7 @@
 /* 同期用コードを canvas に出す部品(マスター js/master.js と スマホの中継 js/relay.js で共通)
  * 方式(スマホは読んだ中身で自動判別する)
- *   gray : 独自(既定)。固定QR + Grayコードのカウンタ帯(js/gray.js)。露光中に切り替わったフレームでも読める
- *   graydm: 独自の土台(位置合わせ用の固定コード)を Data Matrix にしたもの。カウンタ帯と中身は gray と同じ。
+ *   gray : 独自。固定QR + Grayコードのカウンタ帯(js/gray.js)。露光中に切り替わったフレームでも読める
+ *   graydm: 独自(既定)。土台(位置合わせ用の固定コード)を Data Matrix にしたもの。カウンタ帯と中身は gray と同じ。
  *          シミュレーションでは小さく写ったとき・斜め・ピンぼけで QR 土台より読める。読む側は zxing-wasm が必要(jsQR では読めない)
  *   qr   : QR(従来)。切り替えのたびに表示開始のショー時刻を載せる
  *   dm   : Data Matrix。中身は QR と同じ。生成(zxing-wasm)が非同期なので、次の切り替えの時刻を先に決めて作っておく
@@ -13,7 +13,7 @@
  *   方式・間隔・ショー開始Tなどを変えたら em.reset() */
 (function () {
   const METHODS = ['gray', 'graydm', 'qr', 'dm'];
-  const DEFAULT = 'gray';
+  const DEFAULT = 'graydm';
   const LABELS = { gray: '独自(QR+Grayカウンタ)', graydm: '独自(Data Matrix+Grayカウンタ)', qr: 'QR(従来)', dm: 'Data Matrix' };
   const usesZX = (m) => m === 'dm' || m === 'graydm';   // 生成に zxing-wasm を使う方式
 
@@ -120,7 +120,7 @@
     };
   }
 
-  // <select> に方式の選択肢を入れ、localStorage(key)の値か既定(独自)を選ぶ。変えたら保存して onChange を呼ぶ
+  // <select> に方式の選択肢を入れ、localStorage(key)の値か既定(独自 Data Matrix土台)を選ぶ。変えたら保存して onChange を呼ぶ
   function bindSelect(sel, key, onChange) {
     sel.innerHTML = METHODS.map((m) => '<option value="' + m + '">' + LABELS[m] + '</option>').join('');
     const saved = localStorage.getItem(key);

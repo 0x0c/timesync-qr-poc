@@ -1,5 +1,5 @@
 /* マスター画面: ショー時刻を符号化したコードを高速に切り替えて表示する
- * 方式は「コード」で選ぶ(既定は独自。描画は js/codegen.js で中継QRと共通。スマホは読んだ中身で自動判別する) */
+ * 方式は「コード」で選ぶ(既定は独自(Data Matrix土台)。描画は js/codegen.js で中継QRと共通。スマホは読んだ中身で自動判別する) */
 (function () {
   const $ = (id) => document.getElementById(id);
   const cv = $('qr');
@@ -45,7 +45,7 @@
     minimize(true);
   }
   $('setT').onclick = () => { start(); SPMasterDemo.unlockAudio(); };
-  // 方式(次回のために保存。既定は独自)
+  // 方式(次回のために保存。既定は独自 Data Matrix土台)
   SPCode.bindSelect($('codeType'), 'codeType', resetSchedules);
   $('showLen').addEventListener('change', resetSchedules);
   // テスト用: マスターのショー時刻(ヘッドレスのテストでスマホ側と比べる)
