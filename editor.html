@@ -45,6 +45,8 @@
   <button data-n="-0.02">−</button><button data-n="0.02">+</button>
   <label>速さ <select id="speed"><option value="1">1×</option><option value="0.75">0.75×</option><option value="0.5">0.5×</option></select></label>
   <label>吸着 <select id="snap"><option value="bar">小節</option><option value="beat" selected>拍</option><option value="half">半拍</option><option value="none">なし</option></select></label>
+  <label title="再生位置がタイムラインの外に出たら表示を動かす"><input type="checkbox" id="follow" checked> タイムラインを追従</label>
+  <label title="再生位置にあるキューを自動で選ぶ"><input type="checkbox" id="autoSel"> 再生位置のキューを選ぶ</label>
   <span style="flex:1"></span>
   <button id="save">保存(JSON を書き出し)</button>
   <label class="hint"><input type="file" id="loadJson" accept=".json,application/json"> JSON を読む</label>
@@ -448,7 +450,9 @@ function drawTimeline() {
   if (!song) return;
   const sh = song.show, t = songT();
   // 再生位置が画面の外に出たら追う(再生中)
-  if (!v.paused && (t > view.b - (view.b - view.a) * 0.1 || t < view.a)) { const sp = view.b - view.a; view.a = t - sp * 0.2; view.b = view.a + sp; }
+  // 再生位置が動いたときだけ追う(止まっているときは手でスクロールした表示をそのままにする)
+  const moved = Math.abs(t - (drawTimeline.lastT ?? t)) > 1; drawTimeline.lastT = t;
+  if ($('follow').checked && moved && !(drag && drag.mode === 'seek') && (t > view.b - (view.b - view.a) * (v.paused ? 0 : 0.1) || t < view.a)) { const sp = view.b - view.a; view.a = t - sp * 0.2; view.b = view.a + sp; }
   // 曲の鳴り始めより前(動画の前置き)は少し明るく塗る
   { const x0 = Math.max(0, X(minT(), W)), x1 = X(0, W); if (x1 > 0) { tctx.fillStyle = 'rgba(255,255,255,.05)'; tctx.fillRect(x0, 0, x1 - x0, H); tctx.fillStyle = 'rgba(255,255,255,.45)'; tctx.font = '11px system-ui'; if (x1 - x0 > 110) tctx.fillText('曲の鳴り始めより前', x0 + 4, 150); } }
   // 拍・小節
@@ -483,8 +487,17 @@ function drawTimeline() {
   tctx.fillStyle = 'rgba(255,255,255,.35)'; tctx.fillRect(O(view.a), H - 8, (view.b - view.a) / all * W, 8);
   tctx.fillStyle = '#ffd400'; tctx.fillRect(O(t) - 1, H - 8, 2, 8);
 }
+// 再生位置のキューを自動で選ぶ(オンのとき。キューのすき間では選択を外す)
+let autoLast = null;
+function autoSelect() {
+  if (!$('autoSel').checked || !song || (drag && drag.mode !== 'seek')) return;
+  const t = songT(), cs = cues(); let i = -1;
+  for (let k = 0; k < cs.length; k++) if (cs[k].at <= t && t < endOf(k)) i = k;
+  if (i !== autoLast) { autoLast = i; if (i !== sel) { sel = i; panel(); } }
+}
+['follow', 'autoSel'].forEach((id) => { const x = localStorage.getItem('ed:' + id); if (x != null) $(id).checked = x === '1'; $(id).onchange = () => { localStorage.setItem('ed:' + id, $(id).checked ? '1' : '0'); autoLast = null; $(id).blur(); }; });
 function frame() {
-  recTick();
+  recTick(); autoSelect();
   drawTimeline();
   const W = ph.clientWidth, H = ph.clientHeight; SPFx.fitCanvas(ph, W, H);
   if (song) {
