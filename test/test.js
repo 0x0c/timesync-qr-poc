@@ -57,4 +57,34 @@ for (const fps of [30, 60]) {
   console.log('カメラ' + fps + 'fps: 推定誤差 中央値 ' + errs[100].toFixed(1) + ' ms / 95%点 ' + errs[190].toFixed(1) + ' ms / 最大 ' + errs[199].toFixed(1) + ' ms');
   assert(errs[190] < 40, fps + 'fps の95%点が40msを超えた');
 }
+
+// 4) 外れた区間が混ざっても収束するか
+//    マスターは切り替え間隔を±25%ばらつかせる。端末は時々、撮影時刻が数十msずれたフレーム(外れ値)を拾う。
+//    以前は外れ値が1つでも入ると共通部分が空になり、中央値(±8ms以上)に落ちて誤差が増減し続けた。
+function simOutlier(camFps, trueOffset, seed, outlierRate) {
+  let s = seed; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const est = new SP.OffsetEstimator();
+  const camDt = 1000 / camFps, camPhase = rnd() * camDt;
+  const shows = []; let t = Math.floor(trueOffset) - 200;
+  for (let k = 0; k < 400; k++) { shows.push(t + rnd() * 1.0); t += (1000 / 15) * (0.75 + rnd() * 0.5); }
+  for (let cap = camPhase; cap < 8000; cap += camDt) {
+    const capJ = cap + (rnd() - 0.5) * 2 + (rnd() < outlierRate ? (rnd() - 0.5) * 120 : 0);
+    const showAtCap = cap + trueOffset;
+    let k = 0; while (k + 1 < shows.length && shows[k + 1] <= showAtCap) k++;
+    est.add(capJ, { showMs: Math.round(shows[k]), startMs: 60000 });
+  }
+  return est.result();
+}
+{
+  const errs = [], hws = [];
+  for (let i = 0; i < 200; i++) {
+    const trueOff = 100000 + Math.random() * 1e5;
+    const r = simOutlier(30, trueOff, 5000 + i, 0.05);
+    errs.push(Math.abs(r.offset - trueOff)); hws.push(r.halfWidth);
+  }
+  errs.sort((a, b) => a - b); hws.sort((a, b) => a - b);
+  console.log('外れ値5%・30fps・8秒: 推定誤差 95%点 ' + errs[190].toFixed(1) + ' ms / ±幅 中央値 ' + hws[100].toFixed(1) + ' ms');
+  assert(errs[190] < 15, '外れ値ありの95%点が15msを超えた');
+  assert(hws[100] < 8, '外れ値ありで±幅が絞れていない');
+}
 console.log('ALL OK');

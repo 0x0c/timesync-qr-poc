@@ -118,9 +118,12 @@
     const vw = video.videoWidth, vh = video.videoHeight;
     if (!vw) return;
     const t1 = performance.now();
-    // まず前回読めた方式で試し、だめならもう一方も試す
-    let code = decodeRegion(mode, vw, vh);
-    if (!code) { code = decodeRegion(1 - mode, vw, vh); if (code) mode = 1 - mode; }
+    // 1フレームにつき1回だけ解析する。読めなければ次のフレームはもう一方の方式で試す。
+    // (以前は同じフレームで両方式を続けて試していたが、失敗したフレームだけ解析時間が倍になり、
+    //  30fpsのカメラだと「QRの切り替えをまたいだ読めないフレーム」ばかりを拾い続けて抜け出せなくなることがあった。
+    //  2回目の drawImage は次のフレームを描いてしまい、撮影時刻 cap とずれることもあった)
+    const code = decodeRegion(mode, vw, vh);
+    if (!code) mode = 1 - mode;
     decodeMsSum += performance.now() - t1; tried++;
     if (code) {
       const p = SP.decode(code.data);
@@ -130,7 +133,7 @@
     const el = (performance.now() - scanT0) / 1000;
     log('カメラ ' + camInfo + '\n経過 ' + el.toFixed(1) + 's / 解析 ' + tried + ' フレーム(読めた ' + decoded + ')\n' +
         '切り替え検出 ' + est.count + ' 回 / 平均デコード ' + (decodeMsSum / Math.max(1, tried)).toFixed(1) + ' ms\n' +
-        (r ? '推定オフセット ' + r.offset.toFixed(1) + ' ms (±' + r.halfWidth.toFixed(1) + ' ms, ' + r.method + ')' : '推定中…') +
+        (r ? '推定オフセット ' + r.offset.toFixed(1) + ' ms (±' + r.halfWidth.toFixed(1) + ' ms, ' + r.method + ' ' + r.n + '/' + r.total + ')' : '推定中…') +
         (rvfcSupported ? '' : '\n※ requestVideoFrameCallback 非対応: 誤差が大きくなります'));
     // 確定の条件(タイムアウトはなく、条件を満たすまで撮影を続ける)
     //   通常: 切り替え10回以上 or 5秒経過で2回以上
