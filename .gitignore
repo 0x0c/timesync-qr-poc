@@ -244,5 +244,3 @@ $RECYCLE.BIN/
 *.flac
 *.ogg
 *.mov
-# 本番の曲データはリポジトリに入れない(手元で tools/music-build.mjs で作って置く)
-/music/

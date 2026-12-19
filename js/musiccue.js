@@ -341,7 +341,7 @@
     base = base || (typeof location !== 'undefined' && /[?&]songs=test\b/.test(location.search) ? 'music-test/' : 'music/');
     const v = typeof document !== 'undefined' ? (Date.parse(document.lastModified) || Date.now()) : Date.now();
     const get = (f) => fetch(base + f + '?v=' + v, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(base + f + ' がありません(' + r.status + ')'); return r.json(); });
-    // music/ が無ければ(リポジトリには入れていない)テスト曲 music-test/ を読む
+    // music/ が無ければテスト曲 music-test/ を読む
     const first = get('index.json').catch((e) => { if (base !== 'music/') throw e; base = 'music-test/'; return get('index.json'); });
     return (loaded = first
       .then((idx) => Promise.all(idx.songs.map((s) => get(s.file))))
