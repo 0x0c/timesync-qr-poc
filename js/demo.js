@@ -52,11 +52,7 @@
     if (T && now >= T) {
       const rel = now - T, len = SPFx.showLen(api.loop());
       let name = 'デモ演出(Go合図)';
-      if (song) {
-        const secs = song.show.sections; let k = 0;
-        for (let i = 0; i < secs.length; i++) if (secs[i].at <= rel) k = i;
-        name = '曲 ' + song.name + (secs.length ? ' ・ 区間' + (k + 1) + '/' + secs.length : '');
-      }
+      if (song) name = '曲 ' + song.name;
       txt = name + '  ' + mmss(rel) + (isFinite(len) ? ' / ' + mmss(len) : '');
     } else txt = T ? '開始まで ' + ((T - now) / 1000).toFixed(1) + ' 秒' + (song ? '(曲 ' + song.name + ')' : '') : '曲 / Go合図を待っています';
     $('hudSong').textContent = txt;

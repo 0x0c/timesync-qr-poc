@@ -265,7 +265,7 @@
     if (song) {   // 曲名と区間
       ctx.fillStyle = fg; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
       ctx.font = '600 ' + Math.round(m * 0.05) + 'px system-ui,sans-serif';
-      ctx.fillText(song.name + (s.section ? ' ・ ' + s.section : ''), m * 0.05, H - m * 0.36);
+      ctx.fillText(song.name, m * 0.05, H - m * 0.36);
     }
     // 下部: ショー時刻(ms)と位置
     ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
