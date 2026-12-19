@@ -80,8 +80,10 @@
   </div>
 </div>
 <div id="tlWrap"><canvas id="tl"></canvas></div>
-<script src="js/common.js"></script>
-<script src="js/demo-fx.js"></script>
+<script>
+// 手で直したスクリプトが古いまま読まれないように、毎回クエリを付けて読む(順番どおり同期で)
+['js/common.js', 'js/demo-fx.js'].forEach((f) => document.write('<script src="' + f + '?v=' + Date.now() + '"><\/script>'));
+</script>
 <script>
 /* 演出エディタ: 曲データ(music/<id>.json)の show.cues を手で作る。動画(手元のファイル)と並べて再生し、拍・小節に吸着させてキューを置く。
  * 保存すると曲データ全体の JSON を書き出す。music/ の同じ名前のファイルと置き換えると、スマホとマスターがその演出で光る(全台が同じ表示)。
@@ -219,7 +221,7 @@ $('c1').oninput = () => setSel((q) => { q.c1 = $('c1').value; });
 $('c2').oninput = () => setSel((q) => { q.c2 = $('c2').value; });
 $('rate').onchange = () => setSel((q) => { q.rate = +$('rate').value; });
 // BPM 指定: 曲の拍とずれるときに。キューの始まりから一定の間隔で光る(速さはこの BPM の拍で数える)
-$('qBpm').onchange = () => setSel((q) => { const b = +$('qBpm').value; if (b >= 20 && b <= 400) q.bpm = b; else delete q.bpm; });
+$('qBpm').oninput = $('qBpm').onchange = () => setSel((q) => { const b = +$('qBpm').value; if (b >= 20 && b <= 400) q.bpm = b; else delete q.bpm; });
 $('qBpmOff').onclick = () => setSel((q) => { delete q.bpm; });
 // 1拍ずつ動かす(長さはそのまま)
 const shift = (d) => setSel((q) => { const i = cues().indexOf(q), len = endOf(i) - q.at; q.at = stepBeat(q.at, d); q.end = q.at + len; });
@@ -232,7 +234,7 @@ function panel() {
   $('sel').textContent = q ? (sel + 1) + '個目 ・ ' + fmt(q.at) + ' 〜 ' + fmt(endOf(sel)) + '(' + ((endOf(sel) - q.at) / (60000 / song.show.bpm)).toFixed(1) + ' 拍)' : 'キューを選ぶと色や速さを変えられます。演出ボタンをタイムラインへドラッグで追加';
   document.querySelectorAll('#fxBtns button').forEach((b) => b.classList.toggle('on', !!q && b.dataset.fx === q.fx));
   $('cueOpts').hidden = !q;
-  if (q) { $('c1').value = q.c1 || '#ffffff'; $('c2').value = q.c2 || '#000000'; $('rate').value = String(q.rate || 1); $('qBpm').value = q.bpm || ''; }
+  if (q) { $('c1').value = q.c1 || '#ffffff'; $('c2').value = q.c2 || '#000000'; $('rate').value = String(q.rate || 1); if (document.activeElement !== $('qBpm')) $('qBpm').value = q.bpm || ''; }
   $('stat').textContent = song ? 'キュー ' + cues().length + ' 個' + (cues().length ? '' : '(0 個のときは自動の演出)') + ' ・ テンポ ' + song.show.bpm + ' BPM' : '';
 }
 $('save').onclick = () => {
