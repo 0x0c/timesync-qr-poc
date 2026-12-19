@@ -35,7 +35,8 @@
   #demoCtl button{min-width:34px;padding:7px 6px;font:inherit;border:0;border-radius:8px;background:rgba(255,255,255,.18);color:#fff}
   #demoCtl small{font-size:12px;opacity:.8;margin-left:4px}
   #demoCtl span{min-width:4.2em;text-align:center;font-variant-numeric:tabular-nums}
-  #demoCtl button[data-d=reset]{padding:7px 10px;white-space:nowrap;background:rgba(255,120,80,.45)}
+  #demoCtl button[data-d=reset], #demoCtl button[data-d=abort]{padding:7px 10px;white-space:nowrap;background:rgba(255,120,80,.45)}
+  #demoCtl button[data-d=abort]{background:rgba(220,40,40,.6)}
   /* ショー画面の左上(ボタンの下): マイクの入力・曲との一致・曲の種類と経過時間 */
   #demoHud{padding:6px 9px;border-radius:10px;background:rgba(0,0,0,.45);
     color:#fff;font:600 13px system-ui,sans-serif;display:grid;grid-template-columns:auto 9em auto;gap:3px 8px;align-items:center;pointer-events:none}
@@ -65,7 +66,7 @@
     <button id="again" class="sub" hidden>再同期</button>
   </div>
   <div id="demoBox" class="card" hidden>
-    <button id="demoBtn">ショー画面を開く</button>
+    <div class="row"><button id="demoBtn" style="flex:1">ショー画面を開く</button><button id="abortBtn" class="sub">■ ショー中止</button></div>
     <div class="row">
       <label>位置 <select id="demoPos" class="sub"></select></label>
       <label>/ <select id="demoN" class="sub"></select></label>
@@ -110,8 +111,8 @@
 <div id="demo" hidden><canvas id="demoCv"></canvas>
   <div id="demoTop"><div id="demoCtl">
     <button data-d="pos" data-v="-1" aria-label="前の位置">◀</button><span id="demoCtlPos"></span><button data-d="pos" data-v="1" aria-label="次の位置">▶</button>
-    <small>台数</small><button data-d="n" data-v="-1" aria-label="台数を減らす">−</button><button data-d="n" data-v="1" aria-label="台数を増やす">+</button>
-    <button data-d="reset" aria-label="ショーとマイクをリセットして曲を聞き直す">↺ 聞き直す</button>
+    <button data-d="one" aria-label="位置を1台目に戻す">1に戻す</button>
+    <button data-d="reset" aria-label="ショーとマイクをリセットして曲を聞き直す">↺ 聞き直す</button><button data-d="abort" aria-label="ショーを中止して待機に戻る">■ 中止</button>
   </div>
   <div id="demoHud">
     <div class="song" id="hudSong"></div>

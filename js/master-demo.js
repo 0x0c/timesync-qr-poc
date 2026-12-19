@@ -112,6 +112,7 @@
       const si = SPFx.scene(t, i, n), x = x0 + (i - 1) * (pw + gap);
       roundRect(x, rowY, pw, ph, pw * 0.14);
       ctx.fillStyle = si.bg; ctx.fill();
+      if (si.paint) { ctx.save(); ctx.clip(); ctx.translate(x, rowY); si.paint(ctx, pw, ph); ctx.restore(); roundRect(x, rowY, pw, ph, pw * 0.14); }
       ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(128,128,128,.6)'; ctx.stroke();
       ctx.fillStyle = si.light ? 'rgba(0,0,0,.8)' : 'rgba(255,255,255,.85)';
       ctx.font = '700 ' + Math.round(pw * 0.32) + 'px system-ui,sans-serif';

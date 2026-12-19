@@ -61,7 +61,7 @@
   }, 100);
 
   // ショー画面の「聞き直す」: 照合をやり直す(途中まで聞いた音を捨てる)。T と曲の演出は呼び出し側で消す
-  function reset() { det = null; lastScore = []; $('musicScore').value = 0; info('リセットしました。曲を聞いています'); }
+  function reset() { det = null; lastScore = []; $('musicScore').value = 0; info('曲を待っています'); }
   // 一致の閾値(曲ごとに違うので、表示用に一番低いもの)
   const th = () => (songs ? Math.min(...songs.map((s) => s.tpl.th || SPMusic.TH || 0.62)) : 0.62);
 

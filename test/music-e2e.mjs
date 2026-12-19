@@ -141,6 +141,13 @@ if (!TR || await p.evaluate(() => SPPhoneMusic.lastSong()) !== want || await p.e
 await m.evaluate(() => SPMusic.stopTest()); await pg.evaluate(() => stopMusic());
 await pg.waitForTimeout(500);
 
+// ショーの中止: 同期とマイクはそのまま、T と演出を消してショー画面を閉じる
+await p.evaluate(() => document.querySelector('#demoCtl button[data-d=abort]').click());
+await pg.waitForTimeout(500);
+const ab = await p.evaluate(() => ({ T: SPPhone.startMs(), song: SPFx.song(), mic: SPPhoneGo.listening(), sync: SPPhone.showNow() != null, open: !document.getElementById('demo').hidden }));
+console.log('中止: phone T =', ab.T, '/ 演出', ab.song ? ab.song.id : 'なし', '/ マイク', ab.mic, '/ 同期', ab.sync, '/ ショー画面', ab.open ? '開いている' : '閉じている');
+if (ab.T !== 0 || ab.song || !ab.mic || !ab.sync || ab.open) fail('中止で待機に戻らない');
+
 // マイクが止まったとき(iPhone で起きることがある)の見張り: AudioContext を止める → 再開、トラックを止める → 開き直す
 for (const [label, act] of [['AudioContext を止める', () => SPPhoneGo.rx().ctx.suspend()], ['マイクのトラックを止める', () => SPPhoneGo.rx().track.stop()]]) {
   const before = await p.evaluate(() => SPPhoneGo.rx());

@@ -84,6 +84,15 @@
     if (window.SPPhoneGo) await SPPhoneGo.restart();
   }
 
+  // 中止: 時刻の同期とマイクはそのまま、ショー(T と曲の演出)を消して待機に戻る(ショー画面も閉じる)
+  function abortShow() {
+    const api = SP_(); if (!api) return;
+    api.setStart(0);
+    SPFx.setSong(null);
+    if (window.SPPhoneMusic) SPPhoneMusic.reset();
+    dismissed = false; stop();
+  }
+
   function open() {
     if (on) return;
     on = true; $('demo').hidden = false;
@@ -119,6 +128,7 @@
   $('demoSound').checked = localStorage.getItem('demoSound') === '1';
   $('demoSound').onchange = () => { localStorage.setItem('demoSound', $('demoSound').checked ? '1' : '0'); unlockAudio(); };
   $('demoBtn').onclick = start;
+  $('abortBtn').onclick = abortShow;
   $('demo').onclick = () => { dismissed = true; stop(); };
 
   // ショー中に位置(台目)と台数を変える。設定欄のセレクトと保存値も一緒に更新する
@@ -128,7 +138,9 @@
     e.stopPropagation();   // ボタン操作でショー画面が閉じないように
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.d === 'reset') { resetShow(); return; }
+    if (b.dataset.d === 'abort') { abortShow(); return; }
     const d = +b.dataset.v;
+    if (b.dataset.d === 'one') { setSel('demoPos', 1); showCtl(); return; }
     if (b.dataset.d === 'pos') {
       setSel('demoPos', pos() + d);
       if (pos() > +$('demoN').value) setSel('demoN', pos());   // 位置が台数を超えたら台数も増やす
@@ -140,5 +152,5 @@
   };
   ['demoPos', 'demoN'].forEach((id) => $(id).addEventListener('change', showCtl));
   showCtl();
-  window.SPDemo = { start, stop, auto, resetShow, reset: () => { dismissed = false; stop(); } };
+  window.SPDemo = { start, stop, auto, resetShow, abortShow, reset: () => { dismissed = false; stop(); } };
 })();
