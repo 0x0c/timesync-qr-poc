@@ -26,7 +26,9 @@
    * 切り替え後の最初のフレームの撮影時刻 cap の間にあるので
    *   offset ∈ ( showMs - cap , showMs - capPrev ]
    * この区間を切り替えごとに求め、共通部分を取るとフレーム間隔より細かく絞れる。
-   * ノイズで共通部分が空になったら、各区間の中点の中央値にフォールバックする。 */
+   * ただし外れた区間(撮影時刻のずれ、混ざったフレームの誤読など)が1つでも入ると共通部分は空になり、
+   * 以後ずっと絞れなくなる。そこで「いちばん多くの区間が重なる点」を求め、その点を含む区間だけで
+   * 共通部分を取る(外れた区間は捨てる)。重なりが過半数に届かないときだけ中点の中央値にフォールバックする。 */
   class OffsetEstimator {
     constructor() { this.prev = null; this.intervals = []; this.frames = 0; this.startMs = 0; this.loop = false; }
     add(capMs, payload) {
@@ -45,13 +47,25 @@
     result() {
       const iv = this.intervals;
       if (iv.length < 2) return null;
-      const lo = Math.max.apply(null, iv.map((x) => x[0]));
-      const hi = Math.min.apply(null, iv.map((x) => x[1]));
-      if (hi > lo) return { offset: (lo + hi) / 2, halfWidth: (hi - lo) / 2, method: 'intersect', n: iv.length };
+      // 区間の端を並べて走査し、重なりの数が最大になる位置を探す(同じ位置では終わりを先に数える)
+      const ev = [];
+      iv.forEach(([lo, hi]) => { ev.push([lo, 1]); ev.push([hi, -1]); });
+      ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      let cur = 0, best = 0, at = 0;
+      for (let i = 0; i < ev.length; i++) {
+        cur += ev[i][1];
+        if (cur > best && i + 1 < ev.length) { best = cur; at = (ev[i][0] + ev[i + 1][0]) / 2; }
+      }
+      if (best >= 2 && best * 2 > iv.length) {
+        const use = iv.filter((x) => x[0] <= at && at <= x[1]);
+        const lo = Math.max.apply(null, use.map((x) => x[0]));
+        const hi = Math.min.apply(null, use.map((x) => x[1]));
+        return { offset: (lo + hi) / 2, halfWidth: (hi - lo) / 2, method: best === iv.length ? 'intersect' : 'consensus', n: best, total: iv.length };
+      }
       const mids = iv.map((x) => (x[0] + x[1]) / 2).sort((a, b) => a - b);
       const med = mids[mids.length >> 1];
       const dev = mids.map((m) => Math.abs(m - med)).sort((a, b) => a - b)[mids.length >> 1];
-      return { offset: med, halfWidth: Math.max(8, dev * 3), method: 'median', n: iv.length };
+      return { offset: med, halfWidth: Math.max(8, dev * 3), method: 'median', n: iv.length, total: iv.length };
     }
   }
 

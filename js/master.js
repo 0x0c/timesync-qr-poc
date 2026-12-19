@@ -9,6 +9,7 @@
   // ショーの長さ: 30秒 / 無限ループ。QRに載せるので、切り替えはこれから同期する端末に伝わる
   const loop = () => $('showLen').value === 'loop';
   let lastDraw = -1e9;
+  let nextGap = 0;         // 次のQR切り替えまでの間隔(ms)
   let showNow = 0;
 
   function drawQR(text) {
@@ -32,8 +33,11 @@
       document.body.classList.add('demo');
       SPMasterDemo.draw(showNow, startMs, loop());
       cv.style.display = qrOn ? '' : 'none';
-      if (qrOn && ts - lastDraw >= interval - 2) {
+      if (qrOn && ts - lastDraw >= nextGap - 2) {
         lastDraw = ts;
+        // 切り替え間隔を平均 interval のまま ±25% ばらつかせる。一定間隔だとカメラのフレームと周期がかみ合い、
+        // 「切り替えをまたいだ読めないフレーム」ばかりを撮り続ける時間帯ができるため(推定は間隔が不定でも動く)
+        nextGap = interval * (0.75 + Math.random() * 0.5);
         // このフレームの表示開始時刻(vsync時刻 ts)をそのまま載せる。ショー開始Tも一緒に載せる
         drawQR(SP.encode(showNow, startMs, loop()));
       }
