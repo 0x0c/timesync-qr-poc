@@ -26,7 +26,7 @@
   #gridBox label{display:flex;gap:6px;align-items:center}
   #gridBox .grp{display:flex;gap:4px}
   #gridBox .hint{flex-basis:100%}
-  #cueOpts[hidden]{display:none!important}
+  #cueOpts[hidden],#cueOpts [hidden]{display:none!important}
 </style></head><body>
 <div class="bar">
   <b>演出エディタ</b>
@@ -66,9 +66,9 @@
     <div id="cueOpts" hidden style="display:flex;flex-direction:column;gap:8px">
     <label>色1 <input type="color" id="c1" value="#ffffff"></label>
     <label>色2 <input type="color" id="c2" value="#000000"></label>
-    <label>速さの単位 <select id="unit"><option value="beat">拍</option><option value="bar">小節</option></select></label>
-    <label>速さ <select id="rate"></select></label>
-    <label>BPM で指定 <span><input type="number" id="qBpm" step="0.1" min="20" max="400" placeholder="曲の拍" style="width:6em"> <button id="qBpmOff" title="曲の拍に合わせる">曲の拍</button></span></label>
+    <label>速さの単位 <select id="unit"><option value="beat">拍</option><option value="bar">小節</option><option value="bpm">BPM</option></select></label>
+    <label id="rateRow">速さ <select id="rate"></select></label>
+    <label id="bpmRow">BPM <span><input type="number" id="qBpm" step="0.1" min="20" max="400" style="width:6em"> <button id="qBpmSong" title="曲のテンポ(拍の区切りの BPM)を入れる">曲の拍</button></span></label>
     <div style="display:flex;gap:4px"><button id="prevBeat">◀ 1拍</button><button id="nextBeat">1拍 ▶</button><button id="del">消す</button></div>
     <div class="hint">色1・色2の使い方: 一色=色1 / フェード=色1→色2 / パルス・点滅・呼吸=色1 と 色2(背景) / 輪・縞・上下・ワイプ=色1 の模様と 色2 の背景</div>
     </div>
@@ -222,13 +222,15 @@ $('rate').onchange = () => setSel((q) => { q.rate = +$('rate').value; });
 // 速さの選択肢は単位ごとに切り替える(拍なら拍だけ、小節なら小節だけ)
 const RATES = { beat: [[0.25, '1/4 拍(16分)'], [0.5, '1/2 拍(8分)'], [1, '1 拍'], [2, '2 拍'], [3, '3 拍']], bar: [[1, '1 小節'], [2, '2 小節'], [4, '4 小節'], [8, '8 小節']] };
 function rateOpts(u, v) { $('rate').innerHTML = RATES[u].map(([x, l]) => '<option value="' + x + '">' + l + '</option>').join(''); $('rate').value = String(v); if ($('rate').selectedIndex < 0) $('rate').value = '1'; }
+// 単位: 拍/小節 は曲の拍・小節に合わせて rate 拍(小節)ごと。BPM は指定した BPM で1拍に1回(曲の拍は使わない)
 $('unit').onchange = () => setSel((q) => {
-  const u = $('unit').value, meter = (song.show.grid && song.show.grid.meter) || 4, old = q.unit === 'bar' ? (q.rate || 1) * meter : (q.rate || 1);
-  if (u === 'bar') { q.unit = 'bar'; q.rate = [1, 2, 4, 8].find((x) => x * meter >= old) || 1; } else { delete q.unit; q.rate = Math.min(3, old); if (![0.25, 0.5, 1, 2, 3].includes(q.rate)) q.rate = 1; }
+  const u = $('unit').value, meter = (song.show.grid && song.show.grid.meter) || 4, old = q.unit === 'bar' ? (q.rate || 1) * meter : q.unit === 'bpm' ? 1 : (q.rate || 1);
+  if (u === 'bpm') { q.unit = 'bpm'; q.rate = 1; if (!q.bpm) q.bpm = +song.show.bpm.toFixed(1); }
+  else if (u === 'bar') { q.unit = 'bar'; delete q.bpm; q.rate = [1, 2, 4, 8].find((x) => x * meter >= old) || 1; }
+  else { delete q.unit; delete q.bpm; q.rate = Math.min(3, old); if (![0.25, 0.5, 1, 2, 3].includes(q.rate)) q.rate = 1; }
 });
-// BPM 指定: 曲の拍とずれるときに。キューの始まりから一定の間隔で光る(速さはこの BPM の拍で数える)
-$('qBpm').oninput = $('qBpm').onchange = () => setSel((q) => { const b = +$('qBpm').value; if (b >= 20 && b <= 400) q.bpm = b; else delete q.bpm; });
-$('qBpmOff').onclick = () => setSel((q) => { delete q.bpm; });
+$('qBpmSong').onclick = () => setSel((q) => { q.unit = 'bpm'; q.rate = 1; q.bpm = +song.show.bpm.toFixed(1); $('qBpm').value = q.bpm; });
+$('qBpm').oninput = $('qBpm').onchange = () => setSel((q) => { const b = +$('qBpm').value; if (b >= 20 && b <= 400) { q.unit = 'bpm'; q.rate = 1; q.bpm = b; } });
 // 1拍ずつ動かす(長さはそのまま)
 const shift = (d) => setSel((q) => { const i = cues().indexOf(q), len = endOf(i) - q.at; q.at = stepBeat(q.at, d); q.end = q.at + len; });
 $('prevBeat').onclick = () => shift(-1);
@@ -241,7 +243,10 @@ function panel() {
   document.querySelectorAll('#fxBtns button').forEach((b) => b.classList.toggle('on', !!q && b.dataset.fx === q.fx));
   $('cueOpts').hidden = !q;
   if (q) { $('c1').value = q.c1 || '#ffffff'; $('c2').value = q.c2 || '#000000'; { const m = (song.show.grid && song.show.grid.meter) || 4; if (!q.unit && q.rate >= m && q.rate % m === 0) { q.unit = 'bar'; q.rate /= m; } }   // 前の形(小節も拍の数)を直す
-    $('unit').value = q.unit === 'bar' ? 'bar' : 'beat'; rateOpts($('unit').value, q.rate || 1); if (document.activeElement !== $('qBpm')) $('qBpm').value = q.bpm || ''; }
+    if (q.bpm > 0 && q.unit !== 'bpm') { q.unit = 'bpm'; q.rate = 1; }   // 前の形(拍 + BPM)を直す
+    const u = q.unit === 'bar' || q.unit === 'bpm' ? q.unit : 'beat'; $('unit').value = u;
+    $('rateRow').hidden = u === 'bpm'; $('bpmRow').hidden = u !== 'bpm';
+    if (u !== 'bpm') rateOpts(u, q.rate || 1); else if (document.activeElement !== $('qBpm')) $('qBpm').value = q.bpm || ''; }
   $('stat').textContent = song ? 'キュー ' + cues().length + ' 個' + (cues().length ? '' : '(0 個のときは自動の演出)') + ' ・ テンポ ' + song.show.bpm + ' BPM' : '';
 }
 $('save').onclick = () => {
@@ -358,7 +363,7 @@ function drawTimeline() {
     if (b < 0 || a > W) return;
     tctx.fillStyle = q.fx === 'solid' || q.fx === 'fade' ? (q.c1 || '#fff') : FXC[q.fx] || '#888'; tctx.globalAlpha = 0.85; tctx.fillRect(a, CUE_Y, Math.max(2, b - a - 1), CUE_H); tctx.globalAlpha = 1;
     tctx.fillStyle = q.c1 || '#fff'; tctx.fillRect(a, CUE_Y + CUE_H - 8, Math.max(2, (b - a) / 2), 8); tctx.fillStyle = q.c2 || '#000'; tctx.fillRect(a + (b - a) / 2, CUE_Y + CUE_H - 8, Math.max(2, (b - a) / 2 - 1), 8);
-    tctx.fillStyle = '#000'; tctx.font = '600 12px system-ui'; tctx.fillText(SPFx.FX[q.fx] + (q.unit === 'bar' ? ' ' + (q.rate || 1) + '小節' : q.rate && q.rate !== 1 ? ' ' + q.rate + '拍' : '') + (q.bpm ? ' ' + q.bpm + 'BPM' : ''), a + 4, CUE_Y + 18);
+    tctx.fillStyle = '#000'; tctx.font = '600 12px system-ui'; tctx.fillText(SPFx.FX[q.fx] + (q.unit === 'bpm' ? ' ' + q.bpm + 'BPM' : q.unit === 'bar' ? ' ' + (q.rate || 1) + '小節' : q.rate && q.rate !== 1 ? ' ' + q.rate + '拍' : ''), a + 4, CUE_Y + 18);
     if (i === sel) { tctx.strokeStyle = '#fff'; tctx.lineWidth = 2; tctx.strokeRect(a + 1, CUE_Y - 2, Math.max(2, b - a - 2), CUE_H + 4); tctx.lineWidth = 1; }
     tctx.fillStyle = '#fff'; tctx.fillRect(a, CUE_Y - 4, 2, CUE_H + 8); tctx.fillStyle = 'rgba(255,255,255,.6)'; tctx.fillRect(b - 2, CUE_Y, 2, CUE_H);
   });

@@ -232,8 +232,8 @@
     if (i < 0) return { part: 'song', bg: '#000000' };
     const q = cues[i], end = q.end != null ? q.end : i + 1 < cues.length ? cues[i + 1].at : show.durMs, c1 = q.c1 || '#ffffff', c2 = q.c2 || '#000000';
     if (t >= end) return { part: 'song', bg: '#000000' };   // キューの終わり(end)から次のキューまでは消灯
-    // 速さ rate: unit が 'bar' なら小節の数、それ以外は拍の数
-    const meter = (show.grid && show.grid.meter) || 4, n = q.rate || 1, r = q.unit === 'bar' ? n * meter : n;
+    // 速さ rate: unit が 'bar' なら小節の数、'bpm' なら bpm で1拍ごと、それ以外は拍の数
+    const meter = (show.grid && show.grid.meter) || 4, n = q.rate || 1, r = q.unit === 'bpm' ? 1 : q.unit === 'bar' ? n * meter : n;
     const beat = q.bpm > 0 ? 60000 / q.bpm : 60000 / show.bpm, per = Math.max(20, beat * r);
     // 拍の位置: 解析した拍の時刻から(テンポの揺れに合わせる)。rate が1拍未満なら拍の間を等分
     const bi = last(show.beats, t), b0 = bi >= 0 ? show.beats[bi] : 0; let bl = bi >= 0 && bi + 1 < show.beats.length ? show.beats[bi + 1] - b0 : beat;
