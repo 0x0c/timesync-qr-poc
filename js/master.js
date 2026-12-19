@@ -29,6 +29,7 @@
       if (qrOn) code.frame(ts, showNow, interval, method(), { startMs, loop: loop() });
     }
     $('clock').textContent = 'ショー時刻: ' + SP.tc(showNow) + (SPCode.usesZX(method()) && code.error() ? '\nData Matrix を作れません: ' + code.error() : '');
+    if (started && !startMs) $('tinfo').innerHTML = '<small>Go待ち(「Go(音)」かGキーで開始)</small>';
     if (startMs) {
       const rem = (startMs - showNow) / 1000;
       $('tinfo').innerHTML = '<small>ショー開始 T = ' + SP.tc(startMs) + ' (' + (rem > 0 ? 'あと ' + rem.toFixed(1) + ' s' : -rem * 1000 < SPFx.showLen(loop()) ? (loop() ? 'ショー中・無限ループ' : 'ショー中') : '終了') + ')</small>';
@@ -38,18 +39,47 @@
 
   // QR表示開始: QRを出し始め、指定秒後(既定5秒)をショー開始Tにする。もう一度押すとTを決め直す
   // ページを開いた時点で一度自動で開始する(既定が無限ループなので、そのまま流しっぱなしにできる)
+  // 「Go待ちで始める」なら T は決めずに(0 = 未設定)Goを待つ
   function start() {
-    startMs = Math.round(showNow + (+$('sec').value || 5) * 1000);
+    startMs = hold() ? 0 : Math.round(showNow + (+$('sec').value || 5) * 1000);
     started = true; qrOn = true; resetSchedules(); $('toggle').textContent = 'QRを隠す';
     $('idle').hidden = true; $('setT').textContent = 'QR表示をやり直す';
     minimize(true);
   }
   $('setT').onclick = () => { start(); SPMasterDemo.unlockAudio(); };
+
+  /* ---------- 音でGo(js/gosound.js) ----------
+   * 押した時点の「Goから開始まで」秒後を T にし、QRに載せると同時に音(約1.6秒×2回)でも送る。
+   * スマホはQRで合わせた自分の時計で T に始めるので、音の到着の遅れはそろい具合に影響しない。 */
+  const hold = () => $('goHold').checked;
+  $('goHold').checked = localStorage.getItem('goHold') === '1';
+  const showHold = () => document.body.classList.toggle('hold', hold());
+  $('goHold').onchange = () => { localStorage.setItem('goHold', hold() ? '1' : '0'); showHold(); };
+  showHold();
+  $('goLead').value = localStorage.getItem('goLead') || 5;
+  $('goLead').onchange = () => localStorage.setItem('goLead', $('goLead').value);
+  $('goVol').value = localStorage.getItem('goVol') || 50;
+  $('goVol').onchange = () => localStorage.setItem('goVol', $('goVol').value);
+  let lastGo = null;
+  function go() {
+    const lead = Math.max(4, +$('goLead').value || 5);
+    startMs = Math.round(showNow + lead * 1000);
+    if (!started) { started = true; qrOn = true; $('idle').hidden = true; }   // 切り替えの予定はそのまま(同期中のスマホを邪魔しない)
+    SPMasterDemo.unlockAudio();
+    const id = SPGo.newId(), at = startMs;
+    $('goInfo').innerHTML = '<small>Go: T = ' + SP.tc(at) + ' を音で送信中…</small>';
+    SPGo.send(at, id, { volume: +$('goVol').value || 50 }).then((r) => {
+      lastGo = { at, id, text: r.text, seconds: r.seconds };
+      $('goInfo').innerHTML = '<small>Go: T = ' + SP.tc(at) + ' を音で送りました(' + r.seconds.toFixed(1) + ' 秒、' + r.text + ')</small>';
+    }).catch((e) => { $('goInfo').innerHTML = '<small>音を出せません: ' + (e.message || e) + '(QRには T が載っています)</small>'; });
+  }
+  $('goBtn').onclick = go;
+  $('goMin').onclick = go;
   // 方式(次回のために保存。既定は独自 Data Matrix土台)
   SPCode.bindSelect($('codeType'), 'codeType', resetSchedules);
   $('showLen').addEventListener('change', resetSchedules);
   // テスト用: マスターのショー時刻(ヘッドレスのテストでスマホ側と比べる)
-  window.SPMaster = { showNow: () => (t0 === null ? null : performance.now() - t0) };
+  window.SPMaster = { showNow: () => (t0 === null ? null : performance.now() - t0), startMs: () => startMs, go, lastGo: () => lastGo };
   $('toggle').onclick = () => { qrOn = !qrOn; resetSchedules(); $('toggle').textContent = qrOn ? 'QRを隠す' : 'QRを表示'; };
   $('fs').onclick = () => document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
   // UIの最小化: 開いた時点とQR表示開始で自動的に最小化(QRにかからないよう右上のボタンだけにする)。ボタンで開き直せる
@@ -58,7 +88,9 @@
   $('uiMin').onclick = () => minimize(false);
   // Hキー: 最小化のトグル(入力欄で文字を打っているときは無視)
   addEventListener('keydown', (e) => {
-    if ((e.key === 'h' || e.key === 'H') && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) minimize(!$('ui').classList.contains('min'));
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if (e.key === 'h' || e.key === 'H') minimize(!$('ui').classList.contains('min'));
+    if ((e.key === 'g' || e.key === 'G') && !e.repeat) go();   // G: 音でGo
   });
   start();   // 開いた時点から QR 表示(T はその指定秒後)。UI は最小化した状態で始まる
   requestAnimationFrame(frame);

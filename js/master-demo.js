@@ -51,9 +51,15 @@
     }
     if (a.w < 40 || a.h < 40) return;
     const m = Math.min(a.w, a.h);
-    say('ショー開始まで', a.x + a.w / 2, a.y + a.h * 0.32, m * 0.09);
-    ctx.font = '700 ' + Math.round(m * 0.26) + 'px ui-monospace,SFMono-Regular,Menlo,monospace';
-    ctx.fillText(Math.max(0, rem).toFixed(1), a.x + a.w / 2, a.y + a.h * 0.55);
+    if (!startMs) {
+      // Go待ち(T 未設定)。音のGo合図(js/gosound.js)で T が決まる
+      say('Go待ち', a.x + a.w / 2, a.y + a.h * 0.4, m * 0.16);
+      say('「Go(音)」かGキーで開始', a.x + a.w / 2, a.y + a.h * 0.58, m * 0.06);
+    } else {
+      say('ショー開始まで', a.x + a.w / 2, a.y + a.h * 0.32, m * 0.09);
+      ctx.font = '700 ' + Math.round(m * 0.26) + 'px ui-monospace,SFMono-Regular,Menlo,monospace';
+      ctx.fillText(Math.max(0, rem).toFixed(1), a.x + a.w / 2, a.y + a.h * 0.55);
+    }
     say('QRを読み取って同期してください(' + n + '台)', a.x + a.w / 2, a.y + a.h * 0.78, m * 0.05);
   }
 
@@ -73,7 +79,7 @@
   function draw(showNow, startMs, loop) {
     const W = innerWidth, H = innerHeight, n = count();
     SPFx.fitCanvas(cv, W, H);
-    if (showNow < startMs) { drawWaiting(showNow, startMs); return; }
+    if (!startMs || showNow < startMs) { drawWaiting(showNow, startMs); return; }
     if (showNow - startMs >= SPFx.showLen(loop)) { drawEnded(); return; }
     const now = showNow - startMs;   // T からの経過ms。演出はこれだけで決まる(スマホ側も同じ)
     const t = SPFx.phase(now), s = SPFx.scene(t, 1, n);

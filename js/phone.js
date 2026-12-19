@@ -351,7 +351,7 @@
     // 誤差は段ごとに積み重なるので、自分の推定誤差に中継元の累積誤差を足したものを「累積誤差」とする
     sync = { offset: r.offset, halfWidth: r.halfWidth, startMs: est.startMs, loop: est.loop,
              hop: est.hop + 1, total: r.halfWidth + est.upErr };
-    $('again').hidden = false; $('relayBox').hidden = false; $('clock').hidden = false; $('vbox').hidden = true; $('zoomRow').hidden = true; $('demoBox').hidden = false;
+    $('again').hidden = false; $('relayBox').hidden = false; $('clock').hidden = false; $('vbox').hidden = true; $('zoomRow').hidden = true; $('demoBox').hidden = false; $('goBox').hidden = false;
     requestAnimationFrame(tick);
   }
 
@@ -361,7 +361,7 @@
     // 同期後のショー時刻(マスター画面の「ショー時刻」と同じ値になるはず)
     $('clockVal').textContent = SP.tc(now);
     const q = '±' + sync.total.toFixed(0) + 'ms・' + hopLabel(sync.hop);
-    if (!sync.startMs) { status('同期済み(' + q + ')/ 曲の開始時刻は未設定'); requestAnimationFrame(tick); return; }
+    if (!sync.startMs) { status('同期済み(' + q + ')/ Go合図待ち' + (window.SPPhoneGo && SPPhoneGo.listening() ? '(マイクで待機中)' : '')); requestAnimationFrame(tick); return; }
     const el = now - sync.startMs;
     if (el < 0) {
       status('同期済み(' + q + ')\n開始まで ' + (-el / 1000).toFixed(1) + ' 秒');
@@ -384,7 +384,9 @@
   // デモモード(js/demo.js)と中継QR(js/relay.js)から同期結果を読むための窓口
   // halfWidth: この端末の推定誤差 / totalErr: 中継元の誤差も足した累積誤差 / hop: 何段目か(1 = マスターから直接)
   window.SPPhone = { showNow: () => (sync ? showNow() : null), startMs: () => (sync ? sync.startMs : 0), loop: () => !!(sync && sync.loop),
-    halfWidth: () => (sync ? sync.halfWidth : 0), perf: perfSummary, totalErr: () => (sync ? sync.total : 0), hop: () => (sync ? sync.hop : 0), hopLabel, keepAwake };
+    halfWidth: () => (sync ? sync.halfWidth : 0),
+    // 音のGo合図(js/phone-go.js)で受け取ったショー開始T を反映する。同期前なら何もしない(false)
+    setStart: (at) => { if (!sync) return false; sync.startMs = at; return true; }, perf: perfSummary, totalErr: () => (sync ? sync.total : 0), hop: () => (sync ? sync.hop : 0), hopLabel, keepAwake };
 
   // 同期モードと許容誤差(次回のために保存)
   const syncMode = () => $('syncMode').value;
