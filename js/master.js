@@ -28,7 +28,7 @@
       cv.style.display = qrOn ? '' : 'none';
       if (qrOn) code.frame(ts, showNow, interval, method(), { startMs, loop: loop() });
     }
-    $('clock').textContent = 'ショー時刻: ' + (showNow / 1000).toFixed(2) + ' s' + (method() === 'dm' && code.error() ? '\nData Matrix を作れません: ' + code.error() : '');
+    $('clock').textContent = 'ショー時刻: ' + (showNow / 1000).toFixed(2) + ' s' + (SPCode.usesZX(method()) && code.error() ? '\nData Matrix を作れません: ' + code.error() : '');
     if (startMs) {
       const rem = (startMs - showNow) / 1000;
       $('tinfo').innerHTML = '<small>ショー開始 T = ' + (startMs / 1000).toFixed(1) + ' s (' + (rem > 0 ? 'あと ' + rem.toFixed(1) + ' s' : -rem * 1000 < SPFx.showLen(loop()) ? (loop() ? 'ショー中・無限ループ' : 'ショー中') : '終了') + ')</small>';

@@ -170,7 +170,7 @@
     }
   }
 
-  // 読み取りライブラリ: zxing-wasm(既定。QR・Data Matrix・独自)/ jsQR(従来。QR・独自)。
+  // 読み取りライブラリ: zxing-wasm(既定。QR・Data Matrix・独自の両土台)/ jsQR(従来。QR・独自のQR土台)。
   // zxing-wasm が読み込めなかったときは jsQR を使う
   let zxState = 'none';   // none / loading / ok / error
   function initZX() {
@@ -242,7 +242,7 @@
         found = SPZoom.measure(SPZoom.toVideo(code.corners, rect, sc), vw, vh);
         if (ri >= 0) { good = ri; alt = false; }
         const a = SPGray.decode(code.text);
-        if (a) { track = { corners: code.corners, rect, a, lastK: null, age: 0 }; kind = '独自(QR+Grayカウンタ)'; p = readStrip(img, track); }
+        if (a) { track = { corners: code.corners, rect, a, lastK: null, age: 0 }; kind = code.format === 'DataMatrix' ? '独自(Data Matrix+Grayカウンタ)' : '独自(QR+Grayカウンタ)'; p = readStrip(img, track); }
         else { track = null; p = SP.decode(code.text); if (p) kind = code.format === 'DataMatrix' ? 'Data Matrix' : 'QR'; }
       }
     }

@@ -48,7 +48,7 @@
       const T = api.startMs(), h = api.hop();
       const rem = T ? (T - now) / 1000 : null;
       $('relayInfo').innerHTML =
-        (method() === 'dm' && code.error() ? '<b>Data Matrix を作れません: ' + code.error() + '</b><br>' : '') +
+        (SPCode.usesZX(method()) && code.error() ? '<b>Data Matrix を作れません: ' + code.error() + '</b><br>' : '') +
         '<b>このスマホは ' + api.hopLabel(h) + '(累積 ±' + api.totalErr().toFixed(0) + ' ms)</b><br>' +
         'このQRで同期した端末は <b>' + (h + 1) + '段目</b> になります<br>' +
         (rem == null ? 'ショー開始時刻は未設定' : rem > 0 ? 'ショー開始まで ' + rem.toFixed(1) + ' 秒' : 'ショー中') +
