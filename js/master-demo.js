@@ -14,11 +14,28 @@
     ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
   }
 
-  // QRの位置を除いた「演出を描ける領域」
-  function area(W, H) {
-    const q = $('qr').getBoundingClientRect(), pad = Math.min(W, H) * 0.04;
-    return W >= H ? { x: q.right + pad, y: pad, w: W - q.right - pad * 2, h: H - pad * 2 }
-                  : { x: pad, y: q.bottom + pad, w: W - pad * 2, h: H - q.bottom - pad * 2 };
+  const qrHidden = () => $('qr').style.display === 'none';
+  const pipPos = () => Math.min(count(), Math.max(1, +$('demoPip').value || 1));
+
+  /* レイアウト
+   *   QR表示中: QRを除いた部分が演出の領域
+   *   QR非表示: 画面のほとんどを演出に使い、右(縦画面なら右下)にスマホの画面を小窓で出す */
+  function layout(W, H) {
+    const pad = Math.min(W, H) * 0.04;
+    if (!qrHidden()) {
+      const q = $('qr').getBoundingClientRect();
+      return { a: W >= H ? { x: q.right + pad, y: pad, w: W - q.right - pad * 2, h: H - pad * 2 }
+                         : { x: pad, y: q.bottom + pad, w: W - pad * 2, h: H - q.bottom - pad * 2 } };
+    }
+    const lab = Math.min(W, H) * 0.05;   // 小窓の見出しの高さ
+    if (W >= H) {
+      const ph = H - pad * 2 - lab, pw = ph / 2;
+      const pip = { x: W - pad - pw, y: pad + lab, w: pw, h: ph };
+      return { a: { x: pad, y: pad, w: pip.x - pad * 3, h: H - pad * 2 }, pip };
+    }
+    const pw = W * 0.36, ph = pw * 2;
+    const pip = { x: W - pad - pw, y: H - pad - ph, w: pw, h: ph };
+    return { a: { x: pad, y: pad, w: W - pad * 2, h: pip.y - lab - pad * 2 }, pip };
   }
 
   function draw(now) {
@@ -30,7 +47,8 @@
     // 一斉フラッシュは画面全体、それ以外は暗い背景
     ctx.fillStyle = s.part === 'flash' ? s.bg : '#0b1020'; ctx.fillRect(0, 0, W, H);
     const fg = s.part === 'flash' && s.light ? 'rgba(0,0,0,.85)' : 'rgba(255,255,255,.92)';
-    const a = area(W, H);
+    const L = layout(W, H), a = L.a;
+    if (L.pip) drawPip(now, L.pip, n, fg);
     if (a.w < 40 || a.h < 40) return;
 
     // 上段: カウントダウン、または大きな秒針
@@ -58,6 +76,18 @@
       ctx.font = '700 ' + Math.round(pw * 0.32) + 'px system-ui,sans-serif';
       ctx.fillText(si.text || String(i), x + pw / 2, rowY + ph / 2);
     }
+  }
+
+  // 小窓: スマホ本体と同じ関数(SPFx.drawPhone)で、指定した位置のスマホの画面を描く
+  function drawPip(now, r, n, fg) {
+    const p = pipPos(), rad = r.w * 0.08;
+    ctx.fillStyle = fg; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+    ctx.font = '700 ' + Math.round(Math.min(r.w * 0.09, 22)) + 'px system-ui,sans-serif';
+    ctx.fillText('スマホ ' + p + '台目の画面', r.x, r.y - 6);
+    ctx.save(); roundRect(r.x, r.y, r.w, r.h, rad); ctx.clip();
+    SPFx.drawPhone(ctx, now, r.x, r.y, r.w, r.h, p, n, p + ' / ' + n + ' 台目');
+    ctx.restore();
+    roundRect(r.x, r.y, r.w, r.h, rad); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(128,128,128,.8)'; ctx.stroke();
   }
 
   async function set(v) {

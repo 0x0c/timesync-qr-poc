@@ -26,8 +26,9 @@
   <div class="row">開始まで <input id="sec" type="number" value="30" min="5"> 秒 <button id="setT">曲の開始時刻Tを設定</button></div>
   <div id="tinfo"><small>T: 未設定</small></div>
   <div class="row"><button id="toggle">QRを隠す</button><button id="fs">全画面</button><button id="hideui">UIを隠す(Hキー)</button></div>
-  <div class="row"><button id="demoT">デモ演出を表示(D)</button> 台数 <input id="demoN" type="number" value="3" min="1" max="12"> <label><input id="demoSound" type="checkbox" style="width:auto"> 音</label></div>
+  <div class="row"><button id="demoT">デモ演出を表示(D)</button> 台数 <input id="demoN" type="number" value="3" min="1" max="12"> 小窓 <input id="demoPip" type="number" value="1" min="1" max="12">台目 <label><input id="demoSound" type="checkbox" style="width:auto"> 音</label></div>
   <div class="row">QR更新 <input id="fps" type="number" value="15" min="5" max="30"> 回/秒</div>
+  <small>デモ演出中に「QRを隠す」と、演出を大きく出し、右にスマホの画面を小窓で表示します(実物のスマホと見比べる用)。</small><br>
   <small>Tを過ぎると、この画面も演出色になります(スマホとの比較撮影用)。</small>
 </div>
 <script src="vendor/qrcode.js"></script>
