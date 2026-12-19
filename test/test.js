@@ -120,6 +120,7 @@ function simOutlier(camFps, trueOffset, seed, outlierRate) {
 }
 // 6) 独自方式(固定QR + Grayカウンタ, js/gray.js)
 {
+  const SC = require(path.join(__dirname, '../js/scan.js'));
   const G = require(path.join(__dirname, '../js/gray.js'));
   // ペイロード
   const a = { ms0: 123456, k0: 4000, P: 16.667, gmin: 3, gmax: 5, seed: 987654321, startMs: 130000, loop: true };
@@ -189,12 +190,38 @@ function simOutlier(camFps, trueOffset, seed, outlierRate) {
     const L = c.location, r = G.sample(img, IW, IH, [L.topLeftCorner, L.topRightCorner, L.bottomRightCorner, L.bottomLeftCorner]);
     assert(r, 'カウンタ帯を読めない');
     assert(r.k === k || r.k === (k + 1) % G.MOD, '読み違い: ' + r.k + ' (正 ' + k + ')');
+    // 輝度だけの画像(VideoFrame の Y 面と同じ形。1行の後ろに余白あり)でも同じ値を読む
+    const ST = IW + 6, lum = new Uint8Array(ST * IH);
+    for (let y = 0; y < IH; y++) for (let x = 0; x < IW; x++) lum[y * ST + x] = img[(y * IW + x) * 4 + 1];
+    const cs = [L.topLeftCorner, L.topRightCorner, L.bottomRightCorner, L.bottomLeftCorner];
+    assert.deepStrictEqual(G.sample(lum, IW, IH, cs, 1, ST), r, '輝度の画像で読んだ値が違う');
+    // 2倍に拡大した画像(js/scan.js の resample。読み取り前の拡大と同じ)でも同じ値を読む
+    const up = SC.resample(lum, IW, IH, 1, ST, 2);
+    assert.strictEqual(G.sample(up.lum, up.w, up.h, cs.map((q) => ({ x: q.x * 2, y: q.y * 2 })), 1).k, r.k, '拡大した画像で読んだ値が違う');
     reads++;
   }
   console.log('独自方式: 斜め0/30/45°・露光中の切り替えありの画像 ' + tot + ' 枚中 ' + reads + ' 枚で k か k+1 を読めた(誤読なし)');
   assert(reads >= tot * 0.9, '独自方式の読み取り率が低い');
 }
-// 7) ズーム(js/zoom.js): 切り出し範囲と自動ズーム
+// 7) 読み取り前の拡大・縮小(js/scan.js): canvas の drawImage と同じ双線形。RGBA(緑)と輝度で同じ結果、等倍はそのまま
+{
+  const SC = require(path.join(__dirname, '../js/scan.js'));
+  const w = 37, h = 23, lum = new Uint8Array(w * h).map((_, i) => (i * 97) % 251), rgba = new Uint8Array(w * h * 4);
+  lum.forEach((v, i) => { rgba[i * 4] = 9; rgba[i * 4 + 1] = v; rgba[i * 4 + 2] = 200; rgba[i * 4 + 3] = 255; });
+  for (const k of [0.5, 0.73, 1, 1.6, 2]) {
+    const a = SC.resample(lum, w, h, 1, w, k), b = SC.resample(rgba, w, h, 4, w * 4, k);
+    assert.deepStrictEqual(a, b, 'RGBA と輝度で結果が違う k=' + k);
+    assert.strictEqual(a.w, Math.round(w * k));
+    if (k === 1) assert.deepStrictEqual(Array.from(a.lum), Array.from(lum));
+  }
+  // 2倍: 出力 (1,0) は元の (0.25, 0) → 0.75*p0 + 0.25*p1
+  const u = SC.resample(Uint8Array.from([0, 100]), 2, 1, 1, 2, 2);
+  assert.deepStrictEqual(Array.from(u.lum), [0, 25, 75, 100, 0, 25, 75, 100]);   // 高さ1→2行
+  const g = SC.toRGBA(Uint8Array.from([0, 77, 255]), 3, 1);
+  assert.deepStrictEqual(Array.from(g.data), [0, 0, 0, 255, 77, 77, 77, 255, 255, 255, 255, 255]);
+  console.log('読み取り前の拡大・縮小: OK');
+}
+// 8) ズーム(js/zoom.js): 切り出し範囲と自動ズーム
 {
   const Z = require(path.join(__dirname, '../js/zoom.js'));
   const r = Z.crop(1920, 1080, 4, 0.98, 0.5);   // 端に寄せても画面からはみ出さない

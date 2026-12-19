@@ -103,17 +103,20 @@
   }
 
   // 帯を読む。rgba: 画像(RGBA)、corners: QRの4隅。読めたら { k, contrast }、帯が画像外・コントラスト不足なら null
-  function sample(rgba, w, h, corners) {
+  // ch・stride: 画像が輝度(1画素1バイト)なら ch = 1。stride は1行のバイト数(省略時は w × ch)
+  function sample(rgba, w, h, corners, ch, stride) {
+    ch = ch || 4; stride = stride || w * ch;
+    const c0 = ch === 4 ? 1 : 0;
     const H = homography(corners);
     if (!H) return null;
-    // セルの中央 60% を 4×4 点で平均(緑チャンネル)
+    // セルの中央 60% を 4×4 点で平均(RGBA なら緑チャンネル)
     const mean = (cl) => {
       let s = 0, n = 0;
       for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
         const [x, y] = H(cl.x + CELL * (0.2 + 0.2 * i), cl.y + CELL * (0.2 + 0.2 * j));
         const xi = Math.round(x), yi = Math.round(y);
         if (xi < 0 || yi < 0 || xi >= w || yi >= h) return NaN;
-        s += rgba[(yi * w + xi) * 4 + 1]; n++;
+        s += rgba[yi * stride + xi * ch + c0]; n++;
       }
       return s / n;
     };

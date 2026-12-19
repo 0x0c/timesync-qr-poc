@@ -11,7 +11,7 @@ const [rate = 6, secs = 20, M = 'graydm', size = 260, skew = 0.25, move = 0] = p
 const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const pg = await b.newPage({ viewport: { width: 1240, height: 800 } });
 pg.on('pageerror', (e) => console.log('ERR', e.message));
-await pg.goto(`http://localhost:${process.env.PORT || 8765}/test/perf.html?m=${M}&size=${size}&skew=${skew}&move=${move}`);
+await pg.goto(`http://localhost:${process.env.PORT || 8765}/test/perf.html?m=${M}&size=${size}&skew=${skew}&move=${move}${process.env.Q ? '&' + process.env.Q : ''}`);
 await pg.evaluate(() => go());
 await pg.waitForTimeout(2500);
 const m = pg.frames().find((f) => f.url().includes('master')), p = pg.frames().find((f) => f.url().includes('phone'));
