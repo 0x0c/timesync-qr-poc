@@ -1,12 +1,18 @@
-/* 音のGo合図(マスター → スマホ)。ggwave(vendor/ggwave、FSK + Reed-Solomon)で短い文字列を音にして送る。
+/* 音の合図(マスター → スマホ): Go(開始)と Stop(停止)を、決まったチャイムで知らせる。
+ *   Go  : ド・ミ・ソ・ド(上り)→ 1秒後に ド・ソ・ミ・ド(下り)
+ *   Stop: ソ・ド・ソ・ド → 1秒後に ド・ミ・ド・ミ(高い方)
+ * (ド C6=1047Hz, ミ E6=1319Hz, ソ G6=1568Hz, 高いド C7=2093Hz。鈴のような音で、どれも1音 160ms)
  *
- * 時計合わせはこれまでどおりQRで行い、音で送るのは「ショー開始時刻T(ショー時刻ms)」だけ。
- * スマホは同期済みの自分の時計で T に始めるので、音が届くまでの時間(1mあたり約2.9ms)や
- * 復号にかかる時間(1回の送信が約1.6秒)はそろい具合に影響しない。そのぶんマスターは「今 + 数秒」を T にして送る。
+ * 音でデータは送らない。時計はQRで合っているので、「いつ鳴ったか」だけで時刻が決まるようにする:
+ *   マスター: ショー時刻のちょうど1秒刻み e に1つ目のチャイムを鳴らし(押してから最大1秒待つ)、
+ *             Go なら T = e + 5秒 にショー開始、Stop なら e + 3秒 にショーを止める。
+ *   スマホ  : 聞こえた時刻(自分のショー時刻)から想定の遅れ 0.1秒 を引いて1秒刻みに丸めると e。
+ * 音が届くまでの時間・スピーカーやマイクの遅れ・検出の遅れは、合計 -0.4〜+0.6 秒の範囲ならずれにならない
+ * (丸めるので、そろい具合はQRの同期と同じ)。2つ目のチャイムだけ聞こえた場合は1秒引く。
  *
- * 形式: "G1,<T(ms)>,<id(2文字)><検査(1文字)>"  例 "G1,123456,k3x"
- *   id   : 押すたびに変わる記号(同じ合図を2回受け取っても1回として扱うため)
- *   検査 : 前の文字の合計 mod 36(ggwave の誤り訂正に加えて、別の音を合図と取り違えないため)
+ * 検出: 10ms ごとに、4つの音程の強さ(Goertzel)と全体の強さを求め、各チャイムの音の並び(160ms ずつ)に合うかを点数にする。
+ *   比  : その時に鳴っているはずの音程が4つの音程の中で占める割合(でたらめなら 0.25)
+ *   純度: その音程が全体の音のうち占める割合(雑音や話し声・音楽が大きいと下がる)
  * ブラウザ(window.SPGo)と Node(require)の両方で使えます(音の入出力はブラウザだけ)。 */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -14,122 +20,171 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const B36 = '0123456789abcdefghijklmnopqrstuvwxyz';
-  const sum36 = (s) => { let n = 0; for (let i = 0; i < s.length; i++) n += s.charCodeAt(i); return B36[n % 36]; };
-  function encode(at, id) {
-    const s = 'G1,' + Math.max(0, Math.round(at)) + ',' + String(id || '00').slice(0, 2).padStart(2, '0');
-    return s + sum36(s);
-  }
-  function decode(text) {
-    const m = /^(G1,(\d{1,10}),([0-9a-z]{2}))([0-9a-z])$/.exec(text || '');
-    if (!m || sum36(m[1]) !== m[4]) return null;
-    return { at: +m[2], id: m[3] };
-  }
-  const newId = () => B36[Math.floor(Math.random() * 36)] + B36[Math.floor(Math.random() * 36)];
+  const FREQS = [1046.5, 1318.5, 1568.0, 2093.0];   // C6 E6 G6 C7
+  // 合図ごとの2つのチャイム(音程の番号の並び)と、e から効くまでの時間。どの2つの並びも4音のうち3音以上が違う
+  const CUES = {
+    go:   { parts: [[0, 1, 2, 3], [3, 2, 1, 0]], lead: 5000 },
+    stop: { parts: [[2, 0, 2, 0], [3, 1, 3, 1]], lead: 3000 }
+  };
+  const NOTE_MS = 160, SECOND_MS = 1000;             // 1音の間隔、2つ目のチャイムを鳴らすまで
+  const GRID_MS = 1000, DELAY_MS = 100;              // 1秒刻み、想定の遅れ
+  const HOP_MS = 10;                                 // 解析の刻み
+  const USE = 10;                                    // 1音の最初の 100ms(10刻み)だけ見る(残響が次の音に残るため)
+  const TAU = 0.12;                                  // 音の減衰(秒)。長いと前の音が残って聞き分けにくい
+  const TH_RATIO = 0.85, TH_PURE = 0.15;             // 検出の閾値(test/gosound.js で確かめた)
 
-  // 可聴域の「速い」方式(約1.6秒/回)。iPhone は超音波域の録音・再生が不安定なので可聴域にする
-  const PROTOCOL = 'GGWAVE_PROTOCOL_AUDIBLE_FAST';
-
-  /* ---------- ggwave の読み込み(WASMは ggwave.js に内蔵) ---------- */
-  let libP = null;
-  function lib(factory) {
-    if (!libP) {
-      const f = factory || (typeof ggwave_factory === 'function' ? ggwave_factory : null);   // eslint-disable-line no-undef
-      if (!f) return Promise.reject(new Error('ggwave を読み込めません'));
-      libP = f().then((g) => { try { g.disableLog(); } catch (e) { /* 無視 */ } return g; });
-    }
-    return libP;
-  }
-  // サンプリング周波数ごとに1つ(送受信どちらにも使える)
-  function instance(g, rate) {
-    g._sp = g._sp || {};
-    if (g._sp[rate] == null) {
-      const p = g.getDefaultParameters();
-      p.sampleRateInp = rate; p.sampleRateOut = rate;
-      g._sp[rate] = g.init(p);
-    }
-    return g._sp[rate];
-  }
-  // 文字列 → 波形(Float32Array, rate Hz)。volume は 1〜100
-  function wave(g, rate, text, volume) {
-    const w = g.encode(instance(g, rate), text, g.ProtocolId[PROTOCOL], volume || 50);
-    return new Float32Array(w.buffer.slice(w.byteOffset, w.byteOffset + w.byteLength));
-  }
-  // 受信器: 波形を少しずつ入れ、復号できた文字列を返す(できなければ null)
-  function receiver(g, rate) {
-    const p = g.getDefaultParameters();
-    p.sampleRateInp = rate; p.sampleRateOut = rate;
-    const inst = g.init(p);   // ggwave は同時に持てるインスタンス数に上限があるので、使い終わったら close() で解放する
-    const rx = (f32) => {
-      const r = g.decode(inst, new Int8Array(f32.buffer, f32.byteOffset, f32.byteLength));
-      if (!r || !r.length) return null;
-      let s = ''; for (let i = 0; i < r.length; i++) s += String.fromCharCode(r[i] & 255);
-      return s;
+  /* ---------- 音を作る ----------
+   * 鈴の音: 正弦波 + 少しだけ 2.76倍の倍音(ベルらしさ。検出に使う音程とは重ならない)、5ms で立ち上がり 0.3秒ほどで消える */
+  function synth(cue, rate, volume) {
+    const amp = 0.5 * Math.min(1, Math.max(0.05, (volume == null ? 50 : volume) / 100));
+    const len = Math.ceil(rate * (SECOND_MS + NOTE_MS * 4 + 700) / 1000), out = new Float32Array(len);
+    const note = (f, t0) => {
+      const s0 = Math.round(t0 * rate / 1000), n = Math.round(rate * 0.9);
+      for (let i = 0; i < n && s0 + i < len; i++) {
+        const t = i / rate, env = Math.min(1, t / 0.005) * Math.exp(-t / TAU);
+        out[s0 + i] += amp * env * (Math.sin(2 * Math.PI * f * t) + 0.12 * Math.exp(-t / 0.08) * Math.sin(2 * Math.PI * f * 2.76 * t));
+      }
     };
-    rx.close = () => { try { g.free(inst); } catch (e) { /* 無視 */ } };
-    return rx;
+    CUES[cue].parts.forEach((order, p) => order.forEach((k, j) => note(FREQS[k], p * SECOND_MS + j * NOTE_MS)));
+    let peak = 0; for (let i = 0; i < len; i++) peak = Math.max(peak, Math.abs(out[i]));
+    if (peak > 0.95) for (let i = 0; i < len; i++) out[i] *= 0.95 / peak;
+    return out;
   }
 
-  /* ---------- 送信(マスター。ボタンを押した処理の中で呼ぶこと: ブラウザは操作なしでは音を出せない) ---------- */
+  /* ---------- 検出 ----------
+   * const d = detector(rate); d.push(f32, tEndMs) → 見つかれば { cue: 'go'|'stop', part: 0|1, onsetMs, ratio, pure } を返す
+   *   tEndMs: f32 の最後のサンプルの時刻(呼ぶ側の時計。ブラウザでは performance.now)
+   *   onsetMs: 見つかったチャイムの1音目の鳴り始め(同じ時計) */
+  const PATTERNS = [];
+  Object.keys(CUES).forEach((cue) => CUES[cue].parts.forEach((order, part) => PATTERNS.push({ cue, part, order })));
+  function detector(rate) {
+    const hop = Math.round(rate * HOP_MS / 1000);
+    const coef = FREQS.map((f) => 2 * Math.cos(2 * Math.PI * f / rate));
+    const stride = NOTE_MS / HOP_MS, span = stride * 3 + USE;   // 1つの並びにかかる刻み数
+    const frames = [];   // { t: 刻みの始まりの時刻, p: [4つの音程の強さ], e: 全体の強さ }
+    const buf = new Float32Array(hop);
+    let fill = 0, cand = null, quietUntil = -1e9;
+
+    function analyze(t) {
+      const p = coef.map((c) => {
+        let s1 = 0, s2 = 0;
+        for (let i = 0; i < hop; i++) { const s0 = buf[i] + c * s1 - s2; s2 = s1; s1 = s0; }
+        return s1 * s1 + s2 * s2 - c * s1 * s2;
+      });
+      let e = 0; for (let i = 0; i < hop; i++) e += buf[i] * buf[i];
+      frames.push({ t, p, e });
+      if (frames.length > span + 40) frames.shift();
+    }
+    function score(order, s) {
+      let ratio = 0, pure = 0, n = 0;
+      for (let j = 0; j < 4; j++) for (let u = 0; u < USE; u++) {
+        const f = frames[s + j * stride + u], k = order[j];
+        ratio += f.p[k] / (f.p[0] + f.p[1] + f.p[2] + f.p[3] + 1e-12);
+        pure += Math.min(1, 2 * f.p[k] / (hop * f.e + 1e-12));   // 純音なら約1
+        n++;
+      }
+      return { ratio: ratio / n, pure: pure / n };
+    }
+    function check() {
+      const s = frames.length - span;
+      if (s < 0) return null;
+      let best = null;
+      for (const pt of PATTERNS) {
+        const r = score(pt.order, s);
+        if (r.ratio >= TH_RATIO && r.pure >= TH_PURE && (!best || r.ratio + r.pure > best.ratio + best.pure))
+          best = { cue: pt.cue, part: pt.part, onsetMs: frames[s].t, ratio: r.ratio, pure: r.pure };
+      }
+      // 閾値を超えてから数刻みのうち、いちばん点の高い位置を鳴り始めとする
+      if (best && (!cand || best.ratio + best.pure > cand.ratio + cand.pure)) cand = best;
+      if (cand && frames[frames.length - 1].t - cand.onsetMs > (span + 4) * HOP_MS) {
+        const out = cand; cand = null;
+        if (out.onsetMs < quietUntil) return null;   // 同じチャイムを二重に数えない
+        quietUntil = out.onsetMs + NOTE_MS * 4;
+        return out;
+      }
+      return null;
+    }
+    return {
+      push(x, tEndMs) {
+        let found = null;
+        const t0 = tEndMs - x.length * 1000 / rate;   // x[0] の時刻
+        for (let i = 0; i < x.length; i++) {
+          buf[fill++] = x[i];
+          if (fill === hop) {
+            fill = 0;
+            analyze(t0 + (i + 1 - hop) * 1000 / rate);
+            const r = check();
+            if (r) found = r;
+          }
+        }
+        return found;
+      }
+    };
+  }
+
+  // スマホ: 聞こえた時刻(自分のショー時刻)から、合図が効く時刻(Go なら T、Stop なら止める時刻)を求める
+  function timeFromHeard(cue, part, heardShowMs) {
+    const e = heardShowMs - part * SECOND_MS - DELAY_MS;
+    return Math.round(e / GRID_MS) * GRID_MS + CUES[cue].lead;
+  }
+  // マスター: 今(ショー時刻)から、鳴らす時刻 e(1秒刻み。準備に 150ms 見る)と効く時刻 at を決める
+  function plan(cue, nowShowMs) {
+    const e = Math.ceil((nowShowMs + 150) / GRID_MS) * GRID_MS;
+    return { e, at: e + CUES[cue].lead };
+  }
+
+  const api = { FREQS, CUES, NOTE_MS, SECOND_MS, GRID_MS, DELAY_MS, synth, detector, timeFromHeard, plan, tap: null };
+
+  /* ---------- 鳴らす(マスター。ボタンを押した処理の中で呼ぶこと: ブラウザは操作なしでは音を出せない) ---------- */
   let outCtx = null;
   const AC = () => (typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext));
   function unlockOut() {
     try { outCtx = outCtx || new (AC())(); outCtx.resume(); } catch (e) { outCtx = null; }
     return outCtx;
   }
-  // T を repeats 回(間に gap 秒)鳴らす。戻り値: 鳴り終わるまでの秒数
-  // テスト用: SPGo.tap が関数なら、鳴らす波形をそれにも渡す(ヘッドレスでスマホ側のマイクに流し込む)
-  const api = { encode, decode, newId, PROTOCOL, lib, wave, receiver, tap: null };
-  api.send = async function (at, id, opt) {
-    const o = Object.assign({ volume: 50, repeats: 2, gap: 0.25 }, opt || {});
-    const ctx = unlockOut();
-    const g = await lib();
-    const text = encode(at, id);
-    const rate = ctx ? ctx.sampleRate : 48000;
-    const w = wave(g, rate, text, o.volume);
-    const dur = w.length / rate;
+  // inMs 後(今から)にチャイムを鳴らし始める。出力の遅れ(outputLatency)のぶん早めに出す。戻り値: チャイムの長さ(秒)
+  // テスト用: SPGo.tap が関数なら、鳴らす波形と鳴らし始めまでの秒数をそれにも渡す(ヘッドレスでスマホのマイクに流し込む)
+  api.play = function (cue, inMs, volume) {
+    const ctx = unlockOut(), rate = ctx ? ctx.sampleRate : 48000;
+    const w = synth(cue, rate, volume);
     if (ctx) {
       const buf = ctx.createBuffer(1, w.length, rate); buf.getChannelData(0).set(w);
-      const t0 = ctx.currentTime + 0.05;
-      for (let i = 0; i < o.repeats; i++) {
-        const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination); s.start(t0 + i * (dur + o.gap));
-      }
+      const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
+      s.start(ctx.currentTime + Math.max(0, inMs / 1000 - (ctx.outputLatency || ctx.baseLatency || 0)));
     }
-    if (typeof api.tap === 'function') api.tap(w, rate, o.repeats, o.gap);
-    return { text, seconds: o.repeats * dur + (o.repeats - 1) * o.gap, once: dur };
+    if (typeof api.tap === 'function') api.tap(w, rate, Math.max(0, inMs / 1000));
+    return w.length / rate;
   };
 
-  /* ---------- 受信(スマホ。マイク) ----------
-   * エコーキャンセル・ノイズ抑制・自動音量は切る(どれも ggwave の音を「雑音」として消したり歪めたりする)。
-   * onMsg({at, id, text}) は合図を復号するたびに呼ぶ(同じ id は1回だけ)。onLevel(0〜1) は入力の大きさ(表示用)。 */
-  api.listen = async function (onMsg, onLevel) {
+  /* ---------- 聞く(スマホ。マイク) ----------
+   * エコーキャンセル・ノイズ抑制・自動音量は切る(どれもチャイムを「雑音」として消したり歪めたりする)。
+   * onCue({ cue, part, onsetMs(performance.now の基準), ratio, pure }) はチャイムを聞くたびに呼ぶ。onLevel(0〜1) は入力の大きさ(表示用)。 */
+  api.listen = async function (onCue, onLevel) {
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }, video: false });
     let ctx;
     try {
       ctx = new (AC())();
       await ctx.resume();
-      const g = await lib();
-      const rx = receiver(g, ctx.sampleRate);
+      const det = detector(ctx.sampleRate);
       const src = ctx.createMediaStreamSource(stream);
       // ScriptProcessor は非推奨だが iOS Safari を含めどこでも動く。出力は無音にして destination につなぐ(つながないと呼ばれない)
-      const sp = ctx.createScriptProcessor(4096, 1, 1), mute = ctx.createGain();
+      const sp = ctx.createScriptProcessor(2048, 1, 1), mute = ctx.createGain();
       mute.gain.value = 0;
       src.connect(sp); sp.connect(mute); mute.connect(ctx.destination);
-      const seen = new Set();
       sp.onaudioprocess = (e) => {
         const x = e.inputBuffer.getChannelData(0);
+        // このかたまりの最後のサンプルの時刻 ≒ 今 - 入力の遅れ(分かる範囲で)。数十msの誤差は1秒刻みの丸めで消える
+        const tEnd = performance.now() - (ctx.baseLatency || 0) * 1000;
         if (onLevel) { let s = 0; for (let i = 0; i < x.length; i += 4) s += x[i] * x[i]; onLevel(Math.sqrt(s / (x.length / 4))); }
-        const text = rx(new Float32Array(x));
-        const m = text && decode(text);
-        if (m && !seen.has(m.id + m.at)) { seen.add(m.id + m.at); onMsg(Object.assign({ text }, m)); }
+        const r = det.push(x, tEnd);
+        if (r) onCue(r);
       };
       const stop = () => {
         sp.onaudioprocess = null;
         try { src.disconnect(); sp.disconnect(); } catch (e) { /* 無視 */ }
         stream.getTracks().forEach((t) => t.stop());
         ctx.close().catch(() => {});
-        rx.close();
       };
       return { stop, rate: ctx.sampleRate, label: (stream.getAudioTracks()[0] || {}).label || '' };
     } catch (e) {

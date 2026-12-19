@@ -484,10 +484,12 @@
   function tick(ts) {
     if (!sync) return;
     const now = showNow();
+    // 音のStop合図で決まった時刻になったら、ショーを止めて Go待ちに戻る
+    if (sync.stopAt && now >= sync.stopAt) { sync.startMs = 0; sync.stopAt = null; window.SPDemo && SPDemo.reset(); }
     // 同期後のショー時刻(マスター画面の「ショー時刻」と同じ値になるはず)
     $('clockVal').textContent = SP.tc(now);
     const q = '±' + sync.total.toFixed(0) + 'ms・' + hopLabel(sync.hop);
-    if (!sync.startMs) { status('同期済み(' + q + ')/ Go合図待ち' + (window.SPPhoneGo && SPPhoneGo.listening() ? '(マイクで待機中)' : '')); requestAnimationFrame(tick); return; }
+    if (!sync.startMs) { status('同期済み(' + q + ')/ Go合図待ち' + (window.SPPhoneGo && SPPhoneGo.listening() ? '(マイクで聞いています)' : '')); requestAnimationFrame(tick); return; }
     const el = now - sync.startMs;
     if (el < 0) {
       status('同期済み(' + q + ')\n開始まで ' + (-el / 1000).toFixed(1) + ' 秒');
@@ -512,7 +514,9 @@
   window.SPPhone = { showNow: () => (sync ? showNow() : null), startMs: () => (sync ? sync.startMs : 0), loop: () => !!(sync && sync.loop),
     halfWidth: () => (sync ? sync.halfWidth : 0),
     // 音のGo合図(js/phone-go.js)で受け取ったショー開始T を反映する。同期前なら何もしない(false)
-    setStart: (at) => { if (!sync) return false; sync.startMs = at; return true; }, perf: perfSummary, totalErr: () => (sync ? sync.total : 0), hop: () => (sync ? sync.hop : 0), hopLabel, keepAwake };
+    setStart: (at) => { if (!sync) return false; sync.startMs = at; sync.stopAt = null; return true; },
+    // 音のStop合図: ショー時刻 at でショーを止めて Go待ちに戻る
+    setStop: (at) => { if (!sync || !sync.startMs) return false; sync.stopAt = at; return true; }, perf: perfSummary, totalErr: () => (sync ? sync.total : 0), hop: () => (sync ? sync.hop : 0), hopLabel, keepAwake };
 
   // 同期モードと許容誤差(次回のために保存)
   const syncMode = () => $('syncMode').value;
