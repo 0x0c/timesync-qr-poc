@@ -7,15 +7,16 @@
   'use strict';
 
   /* ---------- ペイロード ----------
-   * "P1,<showMs>,<startMs>"
+   * "P1,<showMs>,<startMs>[,1]"
    *   showMs : このQRを表示し始めた時点の「ショー時刻」(ms, マスター画面の時計)
-   *   startMs: 曲の開始時刻T(ショー時刻, ms)。未設定は 0 */
-  function encode(showMs, startMs) {
-    return 'P1,' + Math.round(showMs) + ',' + Math.round(startMs || 0);
+   *   startMs: ショー開始時刻T(ショー時刻, ms)。未設定は 0
+ *   末尾に ",1" が付いたらショーを無限ループ(無ければ30秒で終了) */
+  function encode(showMs, startMs, loop) {
+    return 'P1,' + Math.round(showMs) + ',' + Math.round(startMs || 0) + (loop ? ',1' : '');
   }
   function decode(text) {
-    const m = /^P1,(\d+),(\d+)$/.exec(text || '');
-    return m ? { showMs: +m[1], startMs: +m[2] } : null;
+    const m = /^P1,(\d+),(\d+)(?:,([01]))?$/.exec(text || '');
+    return m ? { showMs: +m[1], startMs: +m[2], loop: m[3] === '1' } : null;
   }
 
   /* ---------- 時計オフセット推定 ----------
@@ -27,10 +28,11 @@
    * この区間を切り替えごとに求め、共通部分を取るとフレーム間隔より細かく絞れる。
    * ノイズで共通部分が空になったら、各区間の中点の中央値にフォールバックする。 */
   class OffsetEstimator {
-    constructor() { this.prev = null; this.intervals = []; this.frames = 0; this.startMs = 0; }
+    constructor() { this.prev = null; this.intervals = []; this.frames = 0; this.startMs = 0; this.loop = false; }
     add(capMs, payload) {
       this.frames++;
       if (payload.startMs) this.startMs = payload.startMs;
+      this.loop = !!payload.loop;
       const p = this.prev;
       if (p && payload.showMs !== p.showMs && payload.showMs > p.showMs) {
         // 直前フレームでは前のQRが見えていて、このフレームで次のQRに変わっていた

@@ -6,6 +6,8 @@
   let startMs = 0;         // ショー開始時刻T(ショー時刻ms)。「QR表示開始」で決まる
   let started = false;     // 「QR表示開始」を押したか
   let qrOn = true;
+  // ショーの長さ: 30秒 / 無限ループ。QRに載せるので、切り替えはこれから同期する端末に伝わる
+  const loop = () => $('showLen').value === 'loop';
   let lastDraw = -1e9;
   let showNow = 0;
 
@@ -28,18 +30,18 @@
     if (started) {
       // QR表示開始後: 演出の画面(js/master-demo.js)。T前は開始までのカウント、T から30秒間デモ映像
       document.body.classList.add('demo');
-      SPMasterDemo.draw(showNow, startMs);
+      SPMasterDemo.draw(showNow, startMs, loop());
       cv.style.display = qrOn ? '' : 'none';
       if (qrOn && ts - lastDraw >= interval - 2) {
         lastDraw = ts;
         // このフレームの表示開始時刻(vsync時刻 ts)をそのまま載せる。ショー開始Tも一緒に載せる
-        drawQR(SP.encode(showNow, startMs));
+        drawQR(SP.encode(showNow, startMs, loop()));
       }
     }
     $('clock').textContent = 'ショー時刻: ' + (showNow / 1000).toFixed(2) + ' s';
     if (startMs) {
       const rem = (startMs - showNow) / 1000;
-      $('tinfo').innerHTML = '<small>ショー開始 T = ' + (startMs / 1000).toFixed(1) + ' s (' + (rem > 0 ? 'あと ' + rem.toFixed(1) + ' s' : -rem * 1000 < SPFx.SHOW_MS ? 'ショー中' : '終了') + ')</small>';
+      $('tinfo').innerHTML = '<small>ショー開始 T = ' + (startMs / 1000).toFixed(1) + ' s (' + (rem > 0 ? 'あと ' + rem.toFixed(1) + ' s' : -rem * 1000 < SPFx.showLen(loop()) ? (loop() ? 'ショー中・無限ループ' : 'ショー中') : '終了') + ')</small>';
     }
     requestAnimationFrame(frame);
   }

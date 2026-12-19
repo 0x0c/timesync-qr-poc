@@ -2,7 +2,8 @@
  * 演出はショー時刻だけで決まるので、同期済みのスマホとマスター画面が通信なしで同じ場面を出す。 */
 (function () {
   const CYCLE = 10000;
-  const SHOW_MS = 30000;   // ショーの長さ: ショー開始Tから30秒(10秒の演出を3回)で終了
+  const SHOW_MS = 30000;   // ショーの長さ: ショー開始Tから30秒(10秒の演出を3回)で終了。無限ループ指定のときは終わらない
+  const showLen = (loop) => (loop ? Infinity : SHOW_MS);
 
   /* 演出の区間(1周期 = 10秒、ショー時刻の10秒ごとの区切りで全端末がそろう)
    *   0〜3秒: 3・2・1 のカウントダウン(毎秒ビープ)
@@ -107,5 +108,5 @@
     cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  window.SPFx = { CYCLE, SHOW_MS, scene, phase, Beeper, drawCountdown, drawSweep, drawPhone, fitCanvas };
+  window.SPFx = { CYCLE, SHOW_MS, showLen, scene, phase, Beeper, drawCountdown, drawSweep, drawPhone, fitCanvas };
 })();

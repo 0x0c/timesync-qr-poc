@@ -8,7 +8,7 @@
   canvas{image-rendering:pixelated;width:min(80vh,80vw);height:min(80vh,80vw);background:#fff}
   #ui{position:fixed;left:8px;top:8px;background:rgba(0,0,0,.75);padding:8px 10px;border-radius:8px;max-width:340px;z-index:2}
   #ui.hide{display:none}
-  button,input{font:inherit;padding:4px 8px;margin:2px 0}
+  button,input,select{font:inherit;padding:4px 8px;margin:2px 0}
   input{width:4em}
   .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
   small{color:#9ab}
@@ -25,12 +25,13 @@
   <b>マスター(ステージのスクリーン役)</b>
   <div id="clock">ショー時刻: -</div>
   <div class="row">ショー開始まで <input id="sec" type="number" value="5" min="1"> 秒 <button id="setT">QR表示開始</button></div>
+  <div class="row">ショーの長さ <select id="showLen"><option value="30">30秒</option><option value="loop">無限ループ</option></select></div>
   <div id="tinfo"><small>QRはまだ表示していません</small></div>
   <div class="row"><button id="toggle">QRを隠す</button><button id="fs">全画面</button><button id="hideui">UIを隠す(Hキー)</button></div>
   <div class="row">台数 <input id="demoN" type="number" value="3" min="1" max="12"> 小窓 <input id="demoPip" type="number" value="1" min="1" max="12">台目 <label><input id="demoSound" type="checkbox" style="width:auto"> 音</label></div>
   <div class="row">QR更新 <input id="fps" type="number" value="15" min="5" max="30"> 回/秒</div>
   <small>「QR表示開始」でQRを出し始め、その時点から指定秒後をショー開始Tとして QR に載せます。
-  T から30秒間、スマホのデモ映像(10秒の演出×3回)を流します。「QRを隠す」と演出を大きく出し、スマホの画面を小窓で表示します。</small>
+  T から30秒間(「無限ループ」なら止めるまで)、スマホのデモ映像を流します。長さはQRに載るので、QR表示開始の前に選んでおいてください。「QRを隠す」と演出を大きく出し、スマホの画面を小窓で表示します。</small>
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="js/common.js"></script>

@@ -30,8 +30,8 @@
       }
       ctx.font = Math.round(m * 0.045) + 'px system-ui,sans-serif';
       ctx.fillText(pos() + ' / ' + count() + ' 台目 ・ タップで閉じる', W / 2, H - m * 0.05);
-    } else if (now - T >= SPFx.SHOW_MS) {
-      stop(); return;   // 30秒で終了
+    } else if (now - T >= SPFx.showLen(api.loop())) {
+      stop(); return;   // 30秒で終了(無限ループ指定なら終わらない)
     } else {
       const rel = now - T;   // T からの経過ms(マスター側も同じ値で描く)
       beeper.update(rel, pos(), count());
@@ -60,8 +60,8 @@
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
   // phone.js から毎フレーム呼ばれる: ショー中なら自動で開く
-  function auto(now, T) {
-    if (T && now >= T && now - T < SPFx.SHOW_MS && !on && !dismissed) open();
+  function auto(now, T, loop) {
+    if (T && now >= T && now - T < SPFx.showLen(loop) && !on && !dismissed) open();
   }
   // 音: ブラウザはユーザー操作のときにしか音を出せないので、チェックやボタンの操作で有効にする
   function unlockAudio() { if ($('demoSound').checked) beeper.enable(); else beeper.disable(); }

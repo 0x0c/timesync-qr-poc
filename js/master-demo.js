@@ -1,6 +1,6 @@
 /* ショーの画面(マスター側): 同期用QRを出したまま、空いた部分にスマホと同じデモ映像を出す。
  * ショー開始T からの経過時間が基準なので、同期済みのスマホと同じ場面・同じ秒針角度になる。
- * T前は開始までのカウント、T から30秒でショー終了。
+ * T前は開始までのカウント、T から30秒でショー終了(無限ループ指定なら終わらない)。
  * 下段には台数分のスマホの見本を並べ、各位置の端末がいま何色かを一覧で見せる。 */
 (function () {
   const $ = (id) => document.getElementById(id);
@@ -70,11 +70,11 @@
   }
 
   // now: マスターのショー時刻, startMs: ショー開始T
-  function draw(showNow, startMs) {
+  function draw(showNow, startMs, loop) {
     const W = innerWidth, H = innerHeight, n = count();
     SPFx.fitCanvas(cv, W, H);
     if (showNow < startMs) { drawWaiting(showNow, startMs); return; }
-    if (showNow >= startMs + SPFx.SHOW_MS) { drawEnded(); return; }
+    if (showNow - startMs >= SPFx.showLen(loop)) { drawEnded(); return; }
     const now = showNow - startMs;   // T からの経過ms。演出はこれだけで決まる(スマホ側も同じ)
     const t = SPFx.phase(now), s = SPFx.scene(t, 1, n);
     beeper.update(now, 1, n, (b) => b.key[0] !== 'w');   // 波の音はスマホ側に任せる
