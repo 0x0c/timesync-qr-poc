@@ -25,6 +25,13 @@
   #demoCtl button{min-width:34px;padding:7px 6px;font:inherit;border:0;border-radius:8px;background:rgba(255,255,255,.18);color:#fff}
   #demoCtl small{font-size:12px;opacity:.8;margin-left:4px}
   #demoCtl span{min-width:4.2em;text-align:center;font-variant-numeric:tabular-nums}
+  /* 中継QR: 同期済みのスマホが出す同期用QR。白地の全画面 */
+  #relayBox{display:flex;flex-direction:column;gap:8px;padding:10px;background:#121a33;border-radius:8px}
+  #relay{position:fixed;inset:0;z-index:7;background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+    padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));box-sizing:border-box;text-align:center;font-size:15px}
+  #relayQr{image-rendering:pixelated;width:min(94vw,68vh);height:min(94vw,68vh)}
+  #relay small{opacity:.7}
+  #relayClose{background:#333}
   [hidden]{display:none!important}
   .row{display:flex;gap:8px;flex-wrap:wrap}
 </style></head><body>
@@ -54,6 +61,11 @@
     <button id="demoBtn">ショー画面を全画面で開く</button>
     <small style="opacity:.7">同期した端末を左から順に並べ、位置を1, 2, 3…と選んでください。ショー開始時刻Tになると自動でショー画面(30秒)が出ます。全画面にしたいときや音を鳴らしたいときは、Tの前にこのボタンを押してください。</small>
   </div>
+  <div id="relayBox" hidden>
+    <b>ほかのスマホを同期させる</b>
+    <button id="relayBtn">このスマホに同期用QRを表示</button>
+    <small style="opacity:.7">マスターの代わりに、このスマホの画面を撮って同期できます(ショー開始時刻と長さも引き継ぎます)。まだページを開いていない人には、QR画面の「ページのQRに切り替え」で phone.html のQRを見せられます。中継するたびに誤差が積み重なるので、できるだけマスターから直接(1段目)か、1段目のスマホから(2段目)同期してください。</small>
+  </div>
   <pre id="log"></pre>
   <div class="row" style="align-items:center"><button id="hardReload" class="sub">最新版に更新(キャッシュを消して再読み込み)</button><a href="master.html" style="color:#8bf">マスター画面(master.html)へ</a></div>
 </div>
@@ -63,13 +75,14 @@
     <small>台数</small><button data-d="n" data-v="-1" aria-label="台数を減らす">−</button><button data-d="n" data-v="1" aria-label="台数を増やす">+</button>
   </div>
 </div>
+<div id="relay" hidden><div id="relayInfo"></div><canvas id="relayQr" width="1" height="1"></canvas><div class="row" style="justify-content:center"><button id="relayMode">ページのQRに切り替え</button><button id="relayClose">閉じる</button></div></div>
 <div id="flash"></div>
 <script>
 /* キャッシュ対策: HTMLだけ新しく、JSはブラウザに残った古い版、という食い違いを防ぐ。
  * GitHub Pages はデプロイごとに Last-Modified が変わるので、それを ?v= に付けて読み込む。 */
 (function () {
   const v = Date.parse(document.lastModified) || Date.now();
-  const files = ['vendor/jsQR.js', 'js/common.js', 'js/phone.js', 'js/demo-fx.js', 'js/demo.js', 'js/reload.js'];
+  const files = ['vendor/jsQR.js', 'vendor/qrcode.js', 'js/qrdraw.js', 'js/common.js', 'js/phone.js', 'js/demo-fx.js', 'js/demo.js', 'js/relay.js', 'js/reload.js'];
   (function next(i) {
     if (i >= files.length) return;
     const s = document.createElement('script');
