@@ -33,7 +33,7 @@
       if (qrOn) code.frame(ts, showNow, interval, method(), { startMs, loop: loop() });
     }
     $('clock').textContent = 'ショー時刻: ' + SP.tc(showNow) + (SPCode.usesZX(method()) && code.error() ? '\nData Matrix を作れません: ' + code.error() : '');
-    if (started && !startMs) $('tinfo').innerHTML = music() ? '<small>曲待ち(会場で曲が流れ始めるとスマホが開始。「Go(音)」かGキーでも開始)</small>' : '<small>Go待ち(「Go(音)」かGキーで開始)</small>';
+    if (started && !startMs) $('tinfo').innerHTML = music() ? '<small>曲待ち</small>' : '<small>Go待ち</small>';
     if (startMs) {
       const rem = (startMs - showNow) / 1000;
       $('tinfo').innerHTML = '<small>ショー開始 T = ' + SP.tc(startMs) + ' (' + (rem > 0 ? 'あと ' + rem.toFixed(1) + ' s' : -rem * 1000 < SPFx.showLen(loop()) ? (loop() ? 'ショー中・無限ループ' : 'ショー中') : '終了') + ')</small>';
@@ -102,9 +102,12 @@
     if (t >= 0) { $('musicPick').value = t; setTimeout(() => s.filter((x) => x.test).forEach((x) => SPMusic.prepareTest(x.test)), 500); }   // テスト曲を先に作っておく(1曲0.5秒ほどかかる)
     else { $('musicTest').disabled = true; $('musicTest').title = 'テスト曲がありません(本番の曲は会場で流してください)'; }
   }).catch((e) => { $('musicName').textContent = '曲データを読めません(' + (e.message || e) + ')'; });
+  $('musicSwitch').checked = localStorage.getItem('musicSwitch') !== '0';
+  $('musicSwitch').onchange = () => localStorage.setItem('musicSwitch', $('musicSwitch').checked ? '1' : '0');
   function setMusicStart(onsetShow, how, idx) {
     const song = songs[idx];
-    if (startMs) { minfo(how + 'が、ショー中なので無視しました'); return; }
+    const cur = SPFx.song();   // ショー中は、同じ曲なら無視し、別の曲ならその曲に切り替える(スマホと同じ)
+    if (startMs && (!$('musicSwitch').checked || (cur && cur.id === song.id))) { minfo(how + 'が、ショー中なので無視しました'); return; }
     startMs = Math.round(onsetShow + (song.tpl.offsetMs || 0)); stopAt = null;
     SPFx.setSong(song);
     if (!started) { started = true; qrOn = true; $('idle').hidden = true; }

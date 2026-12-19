@@ -9,7 +9,7 @@
   const got = { go: 0, stop: 0 }, applied = {};
 
   const info = (s) => { $('goInfo').textContent = s; };
-  const label = () => { $('goListen').textContent = rx ? 'マイクを止める' : 'マイクで合図を聞く'; };
+  const label = () => { $('goListen').textContent = rx ? 'マイクを止める' : 'マイクをオン'; };
 
   function onCue(c) {
     const api = window.SPPhone;
@@ -46,11 +46,30 @@
   }
   function stop() { if (rx) rx.stop(); rx = null; $('goLevel').value = 0; label(); info('マイクを止めました'); }
 
+  // 見張り: iPhone などで、曲を聞き分けたあと(ショー画面・音の再生に切り替わったとき)にマイクの音が止まることがある。
+  // 音が 1.5 秒届かなければ AudioContext を再開し、それでも届かない・トラックが止まっていればマイクを開き直す
+  let fixing = false, stalls = 0;
+  setInterval(async () => {
+    if (!rx || starting || fixing || !rx.status) return;
+    const st = rx.status();
+    if (st.silentMs < 1500 && !st.ended) { stalls = 0; return; }
+    fixing = true; stalls++;
+    try {
+      if (!st.ended && st.state !== 'running' && stalls < 3) { rx.resume(); info('マイクの音が止まったので再開しています(' + st.state + ')'); }
+      else { info('マイクの音が止まったので開き直しています' + (st.ended ? '(トラック終了)' : st.muted ? '(ミュート)' : '')); await restart(); stalls = 0; }
+    } catch (e) { /* 次の見張りでもう一度 */ }
+    fixing = false;
+  }, 1000);
+
   $('goListen').onclick = () => (rx ? stop() : start());
   $('goAuto').checked = localStorage.getItem('goAuto') !== '0';
   $('goAuto').onchange = () => localStorage.setItem('goAuto', $('goAuto').checked ? '1' : '0');
   // 同期を始めるボタンで、マイクも一緒にオンにする(既定)
   ['start', 'again'].forEach((id) => $(id).addEventListener('click', () => { if ($('goAuto').checked) start(); }));
   label();
-  window.SPPhoneGo = { listening: () => !!rx, start, stop, received: (k) => (k ? got[k] : got.go + got.stop) };
+  // ショー画面の「聞き直す」: マイクを開き直す(ボタン操作の中で呼ぶこと)。同じ時刻の合図をもう一度受け付ける
+  async function restart() { for (const k in applied) delete applied[k]; if (rx) { rx.stop(); rx = null; } $('goLevel').value = 0; await start(); }
+  // 表示用: マイクが止まっているかどうか(音が 1.5 秒以上届かない)
+  const stalled = () => !!(rx && rx.status && (rx.status().silentMs > 1500 || rx.status().ended));
+  window.SPPhoneGo = { listening: () => !!rx, restart, stalled, rx: () => rx, level: () => (rx ? +$('goLevel').value : null), start, stop, received: (k) => (k ? got[k] : got.go + got.stop) };
 })();

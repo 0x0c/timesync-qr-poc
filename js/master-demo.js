@@ -7,7 +7,7 @@
   const cv = $('fx'), ctx = cv.getContext('2d');
   const beeper = new SPFx.Beeper();
 
-  const count = () => Math.min(12, Math.max(1, +$('demoN').value || 3));
+  const count = () => Math.min(12, Math.max(1, +$('demoN').value || 4));
 
   function roundRect(x, y, w, h, r) {
     ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);

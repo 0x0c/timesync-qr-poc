@@ -20,20 +20,32 @@
   #clock small{display:block;font-size:14px;opacity:.7}
   #clockVal{font:700 clamp(28px,11vw,64px)/1.1 ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
   #flash{position:fixed;inset:0;display:none;z-index:9}
-  #demoBox{display:flex;flex-direction:column;gap:8px;padding:10px;background:#121a33;border-radius:8px}
-  #demoBox label{display:flex;align-items:center;gap:6px}
+  .card{display:flex;flex-direction:column;gap:8px;padding:10px;background:#121a33;border-radius:8px}
+  .card label{display:flex;align-items:center;gap:6px}
+  .msg{font-size:13px;opacity:.8}
+  .msg:empty{display:none}
+  #more summary{cursor:pointer;opacity:.75;padding:6px 0}
+  #relayBox{display:flex;flex-direction:column;gap:6px}
   #demo{position:fixed;inset:0;z-index:8;background:#0b1020;touch-action:manipulation}
   #demo canvas{width:100%;height:100%;display:block}
   /* ショー画面の左上: 位置(台目)と台数をショー中に変えるボタン */
-  #demoCtl{position:absolute;left:10px;top:calc(10px + env(safe-area-inset-top));display:flex;gap:6px;align-items:center;
-    padding:5px;border-radius:10px;background:rgba(0,0,0,.45);color:#fff;font:600 14px system-ui,sans-serif;max-width:calc(100vw - 30vmin)}
+  #demoTop{position:absolute;left:10px;top:calc(10px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:calc(100vw - 30vmin)}
+  #demoCtl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;
+    padding:5px;border-radius:10px;background:rgba(0,0,0,.45);color:#fff;font:600 14px system-ui,sans-serif}
   #demoCtl button{min-width:34px;padding:7px 6px;font:inherit;border:0;border-radius:8px;background:rgba(255,255,255,.18);color:#fff}
   #demoCtl small{font-size:12px;opacity:.8;margin-left:4px}
   #demoCtl span{min-width:4.2em;text-align:center;font-variant-numeric:tabular-nums}
+  #demoCtl button[data-d=reset]{padding:7px 10px;white-space:nowrap;background:rgba(255,120,80,.45)}
+  /* ショー画面の左上(ボタンの下): マイクの入力・曲との一致・曲の種類と経過時間 */
+  #demoHud{padding:6px 9px;border-radius:10px;background:rgba(0,0,0,.45);
+    color:#fff;font:600 13px system-ui,sans-serif;display:grid;grid-template-columns:auto 9em auto;gap:3px 8px;align-items:center;pointer-events:none}
+  #demoHud .bar{height:8px;border-radius:4px;background:rgba(255,255,255,.2);overflow:hidden;position:relative}
+  #demoHud .bar i{position:absolute;left:0;top:0;bottom:0;background:#6f6}
+  #demoHud .bar b{position:absolute;top:-2px;bottom:-2px;width:2px;background:#fff}
+  #demoHud .v{font-variant-numeric:tabular-nums;font-size:12px;opacity:.85}
+  #demoHud .song{grid-column:1/4;font-variant-numeric:tabular-nums}
   /* 中継QR: 同期済みのスマホが出す同期用QR。白地の全画面 */
-  #goBox{display:flex;flex-direction:column;gap:8px;padding:10px;background:#121a33;border-radius:8px}
   #goBox label, #syncOpt label{display:flex;align-items:center;gap:6px}
-  #relayBox{display:flex;flex-direction:column;gap:8px;padding:10px;background:#121a33;border-radius:8px}
   #relay{position:fixed;inset:0;z-index:7;background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
     padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));box-sizing:border-box;text-align:center;font-size:15px}
   #relayQr{image-rendering:pixelated;--ar:1;width:min(94vw,calc(68vh * var(--ar)));height:auto}
@@ -51,56 +63,61 @@
   <div class="row">
     <button id="start">カメラを起動して同期</button>
     <button id="again" class="sub" hidden>再同期</button>
-    <select id="cam" class="sub"><option value="">背面カメラ(自動)</option></select>
   </div>
-  <div class="row" id="syncOpt">
-    <select id="syncMode" class="sub">
-      <option value="quick">同期: 通常(10回 or 5秒)</option>
-      <option value="err">同期: 誤差が指定以下になるまで</option>
-    </select>
-    <select id="decoder" class="sub">
-      <option value="zxing">読み取り: zxing-wasm</option>
-      <option value="jsqr">読み取り: jsQR(従来)</option>
-    </select>
-    <label><input type="checkbox" id="goAuto" checked> 音の合図(Go/Stop)も聞く</label>
-    <label id="syncErrBox">±<input id="syncErr" type="number" min="1" max="500" value="30" style="width:4em;font:inherit;padding:8px;border-radius:8px;border:0"> ms 以下</label>
-  </div>
-  <div id="demoBox" hidden>
-    <b>ショー画面</b>
+  <div id="demoBox" class="card" hidden>
+    <button id="demoBtn">ショー画面を開く</button>
     <div class="row">
       <label>位置 <select id="demoPos" class="sub"></select></label>
-      <label>/ 全 <select id="demoN" class="sub"></select></label>
-      <label><input type="checkbox" id="demoSound"> 音も鳴らす</label>
+      <label>/ <select id="demoN" class="sub"></select></label>
+      <label><input type="checkbox" id="demoSound"> 音</label>
     </div>
-    <button id="demoBtn">ショー画面を全画面で開く</button>
-    <small style="opacity:.7">同期した端末を左から順に並べ、位置を1, 2, 3…と選んでください。ショー開始時刻Tになると自動でショー画面(30秒)が出ます。全画面にしたいときや音を鳴らしたいときは、Tの前にこのボタンを押してください。</small>
   </div>
-  <div id="goBox" hidden>
-    <b>音の合図(Go / Stop・曲の冒頭)</b>
-    <button id="goListen">マイクで合図を聞く</button>
-    <div class="row" style="align-items:center"><span>入力</span><meter id="goLevel" min="0" max="0.3" value="0" style="flex:1"></meter></div>
-    <div id="goInfo" style="font-size:14px"></div>
-    <label><input type="checkbox" id="musicOn" checked> 曲の冒頭でも開始する</label>
-    <div style="font-size:14px">曲: <span id="musicName">読み込み中…</span></div>
-    <div class="row" style="align-items:center"><span>一致</span><meter id="musicScore" min="0" max="1" low="0.4" high="0.6" optimum="1" value="0" style="flex:1"></meter></div>
-    <div id="musicInfo" style="font-size:14px"></div>
-    <small style="opacity:.7">マスターが「音で開始」のときは、マスターのチャイムを聞いて始まり・止まります。Go はド・ミ・ソ・ド → ド・ソ・ミ・ド(その5秒後に開始)、Stop はソ・ド・ソ・ド → ド・ミ・ド・ミ(その3秒後に停止)。開始・停止の時刻はQRで合わせた時計で数えるので、音が届く遅れはずれになりません。「音の合図も聞く」がオン(既定)なら、同期を始めるときにマイクもオンにします(マイクの許可が出ます)。スピーカーから離れすぎたり、周りがうるさいと聞き取れないことがあります(Go を聞き逃しても「再同期」でQRを読み直せば開始時刻を受け取れます)。マイクを使っている間は、機種によってショーの音が小さくなることがあります。<br>
-      「曲の冒頭でも開始する」(既定オン): 決まった曲(上の「曲」)が会場で流れ始めると、冒頭の数秒を聞き分けて、曲が鳴り始めた時刻をショー開始にします。聞き分けられるのは冒頭を聞き終えたところなので、ショーは数秒たったところから途中で合流します(時刻は QR で合わせた時計で数えるので、ほかのスマホとそろいます)。ショー開始時刻が決まっている間(ショー中)は、同じ曲が流れても始め直しません。</small>
+  <div id="goBox" class="card" hidden>
+    <div class="row" style="align-items:center"><button id="goListen" class="sub">マイクをオン</button><meter id="goLevel" min="0" max="0.3" value="0" style="flex:1"></meter></div>
+    <div class="row" style="align-items:center"><span style="font-size:14px">曲: <span id="musicName">読み込み中…</span></span><meter id="musicScore" min="0" max="1" low="0.4" high="0.6" optimum="1" value="0" style="flex:1"></meter></div>
+    <div class="row">
+      <label><input type="checkbox" id="musicOn" checked> 曲で開始</label>
+      <label><input type="checkbox" id="musicSwitch" checked> ショー中に別の曲で切り替え</label>
+    </div>
+    <div id="goInfo" class="msg"></div>
+    <div id="musicInfo" class="msg"></div>
   </div>
-  <div id="relayBox" hidden>
-    <b>ほかのスマホを同期させる</b>
-    <label>コード <select id="relayCode" class="sub"></select></label>
-    <button id="relayBtn">このスマホに同期用QRを表示</button>
-    <small style="opacity:.7">マスターの代わりに、このスマホの画面を撮って同期できます(ショー開始時刻と長さも引き継ぎます)。「コード」はマスターの「コード」と同じ選択肢で、既定は独自方式の Data Matrix 土台です(読む側のスマホは自動で判別します。Data Matrix と Data Matrix 土台の独自方式は、読む側が zxing-wasm のときだけ読めます)。まだページを開いていない人には、QR画面の「ページのQRに切り替え」で phone.html のQRを見せられます。中継するたびに誤差が積み重なるので、できるだけマスターから直接(1段目)か、1段目のスマホから(2段目)同期してください。</small>
-  </div>
-  <pre id="log"></pre>
-  <div class="row" style="align-items:center"><button id="hardReload" class="sub">最新版に更新(キャッシュを消して再読み込み)</button><a href="master.html" style="color:#8bf">マスター画面(master.html)へ</a></div>
+  <details id="more">
+    <summary>詳細設定</summary>
+    <div class="card">
+      <div class="row" id="syncOpt">
+        <select id="cam" class="sub"><option value="">背面カメラ(自動)</option></select>
+        <select id="syncMode" class="sub">
+          <option value="quick">同期: 通常(10回 or 5秒)</option>
+          <option value="err">同期: 誤差が指定以下になるまで</option>
+        </select>
+        <label id="syncErrBox">±<input id="syncErr" type="number" min="1" max="500" value="30" style="width:4em;font:inherit;padding:8px;border-radius:8px;border:0"> ms 以下</label>
+        <select id="decoder" class="sub">
+          <option value="zxing">読み取り: zxing-wasm</option>
+          <option value="jsqr">読み取り: jsQR(従来)</option>
+        </select>
+        <label><input type="checkbox" id="goAuto" checked> 同期と一緒にマイクもオン</label>
+      </div>
+      <div id="relayBox" hidden>
+        <b>ほかのスマホを同期させる</b>
+        <div class="row"><select id="relayCode" class="sub"></select><button id="relayBtn" class="sub">同期用QRを表示</button></div>
+      </div>
+      <pre id="log"></pre>
+    </div>
+  </details>
+  <div class="row" style="align-items:center"><button id="hardReload" class="sub">最新版に更新</button><a href="master.html" style="color:#8bf">マスター画面(master.html)へ</a></div>
 </div>
 <div id="demo" hidden><canvas id="demoCv"></canvas>
-  <div id="demoCtl">
+  <div id="demoTop"><div id="demoCtl">
     <button data-d="pos" data-v="-1" aria-label="前の位置">◀</button><span id="demoCtlPos"></span><button data-d="pos" data-v="1" aria-label="次の位置">▶</button>
     <small>台数</small><button data-d="n" data-v="-1" aria-label="台数を減らす">−</button><button data-d="n" data-v="1" aria-label="台数を増やす">+</button>
+    <button data-d="reset" aria-label="ショーとマイクをリセットして曲を聞き直す">↺ 聞き直す</button>
   </div>
+  <div id="demoHud">
+    <div class="song" id="hudSong"></div>
+    <span>マイク</span><div class="bar"><i id="hudMic"></i></div><span class="v" id="hudMicV"></span>
+    <span>一致</span><div class="bar"><i id="hudScore"></i><b id="hudTh"></b></div><span class="v" id="hudScoreV"></span>
+  </div></div>
 </div>
 <div id="relay" hidden><div id="relayInfo"></div><canvas id="relayQr" width="1" height="1"></canvas><div class="row" style="justify-content:center"><button id="relayMode">ページのQRに切り替え</button><button id="relayClose">閉じる</button></div></div>
 <div id="flash"></div>
