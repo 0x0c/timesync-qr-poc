@@ -23,7 +23,7 @@
       ctx.fillStyle = '#0b1020'; ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = '700 ' + Math.round(m * 0.07) + 'px system-ui,sans-serif';
-      ctx.fillText(T ? 'ショー開始まで' : 'ショー開始時刻が未設定', W / 2, H * 0.38);
+      ctx.fillText(T ? 'ショー開始まで' : 'Go合図を待っています', W / 2, H * 0.38);
       if (T) {
         ctx.font = '700 ' + Math.round(m * 0.22) + 'px ui-monospace,SFMono-Regular,Menlo,monospace';
         ctx.fillText(((T - now) / 1000).toFixed(1), W / 2, H * 0.52);

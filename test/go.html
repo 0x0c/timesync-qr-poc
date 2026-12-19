@@ -1,0 +1,35 @@
+<!doctype html><html><head><meta charset="utf-8"><title>音のGo合図のヘッドレス試験(test/go-e2e.mjs が使う)</title></head><body style="margin:0;background:#222">
+<!-- master.html と phone.html を並べ、phone のカメラをマスターのコード(canvas#qr)に、マイクを「マスターが鳴らした音 + 雑音」に差し替える。
+     音はマスターの SPGo.tap で波形を受け取り、phone 側の AudioContext で再生して MediaStream にする(スピーカー・マイク・部屋の響きは再現しない) -->
+<iframe id="m" style="width:800px;height:600px"></iframe><iframe id="p" style="width:420px;height:760px"></iframe>
+<script>
+const Q = new URLSearchParams(location.search);
+const GAIN = +(Q.get('gain') || 0.3), NOISE = +(Q.get('noise') || 0.02);   // 届く音の大きさ(倍)と雑音(振幅)
+localStorage.removeItem('startMode');   // 既定(音で開始)のまま localStorage.setItem('decoder', 'zxing'); localStorage.setItem('syncMode', 'quick');
+window.go = async () => {
+  const m = document.getElementById('m'), p = document.getElementById('p');
+  const load = (f, u) => new Promise((r) => { f.onload = r; f.src = u; });
+  await load(m, '../master.html'); await load(p, '../phone.html');
+  const pw = p.contentWindow;
+  let ac = null, dest = null;
+  function mic() {
+    ac = new pw.AudioContext(); dest = ac.createMediaStreamDestination();
+    // 雑音(ずっと鳴っている)
+    const n = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = n.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * NOISE;
+    const s = ac.createBufferSource(); s.buffer = n; s.loop = true; s.connect(dest); s.start();
+    return dest.stream;
+  }
+  pw.navigator.mediaDevices.getUserMedia = async (c) => (c && c.audio ? mic() : m.contentDocument.getElementById('qr').captureStream(30));
+  pw.navigator.mediaDevices.enumerateDevices = async () => [];
+  window.heard = [];   // マスターが鳴らした時刻(phone の performance.now)
+  m.contentWindow.SPGo.tap = (w, rate, repeats, gap) => {
+    if (!ac) return;
+    const buf = ac.createBuffer(1, w.length, rate); buf.getChannelData(0).set(w);
+    const g = ac.createGain(); g.gain.value = GAIN; g.connect(dest);
+    const dur = w.length / rate, t0 = ac.currentTime + 0.05;
+    for (let i = 0; i < repeats; i++) { const s = ac.createBufferSource(); s.buffer = buf; s.connect(g); s.start(t0 + i * (dur + gap)); }
+    window.heard.push(pw.performance.now());
+  };
+};
+</script></body></html>

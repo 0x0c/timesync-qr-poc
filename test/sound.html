@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>音のGo合図の送受信テスト</title>
+<style>
+  body{margin:0;padding:12px;background:#0b1020;color:#e8eefc;font:16px/1.5 system-ui,sans-serif}
+  button{font:inherit;padding:10px 14px;border-radius:8px;border:0;background:#2a66f2;color:#fff;margin:4px 0}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  pre{background:#121a33;padding:8px;border-radius:8px;font-size:13px;white-space:pre-wrap}
+</style></head><body>
+<h3>音のGo合図の送受信テスト</h3>
+<p style="font-size:14px;opacity:.8">2台で開き、1台で「送る」、もう1台で「聞く」を押してください。同期は使わず、音だけが届くか(距離・音量・周りの音)を確かめるためのページです。
+受け取れた回数 / 送った回数で、どこまで離れても届くかを見ます。中身は本番と同じ形式(G1,T,id)です。</p>
+<div class="row">音量 <input id="vol" type="range" min="5" max="100" value="50"> <span id="volV">50</span> <button id="send">送る(1回)</button></div>
+<div class="row"><button id="listen">聞く(マイク)</button> 入力 <meter id="lv" min="0" max="0.3" value="0" style="flex:1"></meter></div>
+<pre id="log">-</pre>
+<script src="../vendor/ggwave/ggwave.js"></script>
+<script src="../js/gosound.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const lines = [], log = (s) => { lines.unshift(new Date().toLocaleTimeString() + ' ' + s); $('log').textContent = lines.slice(0, 30).join('\n'); };
+let sent = 0, got = 0, rx = null;
+$('vol').oninput = () => { $('volV').textContent = $('vol').value; };
+$('send').onclick = async () => {
+  const r = await SPGo.send(++sent, SPGo.newId(), { volume: +$('vol').value, repeats: 1 });
+  log('送信 #' + sent + ' ' + r.text + '(' + r.once.toFixed(2) + ' 秒)');
+};
+$('listen').onclick = async () => {
+  if (rx) { rx.stop(); rx = null; $('listen').textContent = '聞く(マイク)'; log('マイク停止'); return; }
+  try {
+    rx = await SPGo.listen((m) => { got++; log('受信 #' + m.at + ' ' + m.text + '(受信 ' + got + ' 回目)'); }, (v) => { $('lv').value = v; });
+    $('listen').textContent = 'マイクを止める'; log('マイク開始 ' + (rx.rate / 1000).toFixed(1) + ' kHz ' + rx.label);
+  } catch (e) { log('マイクを使えません: ' + (e.message || e)); }
+};
+</script>
+</body></html>
