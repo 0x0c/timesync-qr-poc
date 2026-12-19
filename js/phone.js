@@ -38,7 +38,9 @@
   async function openCamera(base) {
     // 高フレームレートを優先し、通らなければ段階的に緩める。
     // 1080p にするのは中央切り出しを等倍で読むため(斜めや遠くで小さく写ったQRは画素数が効く)。
+    // zoom: true はズーム(光学)の操作の許可を求める指定(Android Chrome)。通らなければ外して開き直す
     const tries = [
+      Object.assign({}, base, { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 }, zoom: true }),
       Object.assign({}, base, { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } }),
       Object.assign({}, base, { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } }),
       Object.assign({}, base, { width: { ideal: 1280 }, height: { ideal: 720 } }),
@@ -73,16 +75,83 @@
       const caps = track.getCapabilities ? track.getCapabilities() : {};
       if (caps.focusMode && caps.focusMode.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
     } catch (e) { /* 未対応は無視 */ }
+    initZoom(track);
     video.srcObject = stream; await video.play();
     const st = track.getSettings();
     camInfo = (track.label ? track.label + ' ' : '') + (st.width || '?') + 'x' + (st.height || '?') + ' @' + (st.frameRate ? Math.round(st.frameRate) : '?') + 'fps';
     listCameras();
   }
-  function stopCamera() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
+  function stopCamera() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; zcam.track = null; }
+
+  /* ---------- ズーム(js/zoom.js) ----------
+   * 光学ズーム: カメラの zoom に対応していれば(Android Chrome、iOS Safari 17 以降は getCapabilities に出る)それを使う。
+   * 足りない分・非対応の端末はデジタルズーム(映像の一部を切り出して読み、プレビューも同じ範囲を拡大して見せる)。
+   * 「自動」がオンなら、コードが小さく写っているときに寄り、見失ったら引く。スライダーやピンチで動かすと自動はオフになる。 */
+  const zcam = { track: null, base: 1, optMin: 1, optMax: 1, busy: false, settle: 0 };
+  let zs = { z: 1, opt: 1, cx: 0.5, cy: 0.5 }, misses = 0;
+  const zMax = () => zcam.optMax * SPZoom.DIG_MAX;
+  const zAuto = () => $('zoomAuto').checked;
+  function initZoom(track) {
+    zcam.track = track; zcam.cur = 1; zcam.base = 1; zcam.optMin = zcam.optMax = 1; zcam.busy = false;
+    zs = { z: 1, opt: 1, cx: 0.5, cy: 0.5 }; misses = 0;
+    try {
+      const c = track.getCapabilities ? track.getCapabilities() : {}, st = track.getSettings();
+      if (c.zoom && c.zoom.max > c.zoom.min) {
+        zcam.base = st.zoom || c.zoom.min;
+        zcam.optMin = c.zoom.min / zcam.base; zcam.optMax = c.zoom.max / zcam.base;
+      }
+    } catch (e) { /* 未対応は無視 */ }
+    zoomUI();
+  }
+  // 光学ズームをカメラに反映(非同期。反映中と直後は自動ズームを止める)
+  function applyOptical(opt) {
+    if (!zcam.track || zcam.optMax <= 1.001) return;
+    zcam.busy = true;
+    const v = Math.min(zcam.base * zcam.optMax, Math.max(zcam.base * zcam.optMin, zcam.base * opt));
+    zcam.track.applyConstraints({ advanced: [{ zoom: v }] })
+      .catch(() => { zcam.optMax = 1; zs.opt = 1; })   // 反映できなければデジタルだけにする
+      .finally(() => { zcam.busy = false; zcam.settle = performance.now() + 400; zoomUI(); });
+  }
+  // 手動(スライダー・ピンチ)で全体の倍率を z にする。光学を先に使い、足りない分をデジタルで
+  function setZoom(z, manual) {
+    if (manual && zAuto()) { $('zoomAuto').checked = false; localStorage.setItem('zoomAuto', '0'); }
+    z = Math.min(zMax(), Math.max(1, z));
+    const opt = Math.min(zcam.optMax, Math.max(1, z));
+    zs = { z, opt, cx: 0.5, cy: 0.5 };
+    if (zcam.track && Math.abs(opt - (zcam.cur || 1)) > 0.01) { zcam.cur = opt; applyOptical(opt); }
+    good = -1; zoomUI();
+  }
+  // プレビュー: デジタルの切り出し範囲が枠いっぱいに見えるように拡大する。枠は映像と同じ縦横比にする
+  let zoomKey = '';
+  function zoomUI() {
+    const vw = video.videoWidth || 16, vh = video.videoHeight || 9, box = $('vbox');
+    // 毎フレーム呼ばれるので、変わったときだけ書き換える(レイアウトの再計算を避ける)
+    const key = [vw, vh, zs.z, zs.opt, zs.cx, zs.cy, zcam.optMax, window.innerWidth, window.innerHeight].join();
+    if (key === zoomKey) return;
+    zoomKey = key;
+    const W = box.parentElement.clientWidth, H = Math.min(window.innerHeight * 0.46, W * vh / vw);
+    box.style.width = Math.round(H * vw / vh) + 'px'; box.style.height = Math.round(H) + 'px';
+    const d = SPZoom.digital(zs), r = SPZoom.crop(vw, vh, d, zs.cx, zs.cy);
+    const ox = d > 1.001 ? (r.sx / vw) / (1 - 1 / d) : 0.5, oy = d > 1.001 ? (r.sy / vh) / (1 - 1 / d) : 0.5;
+    video.style.transformOrigin = (ox * 100).toFixed(2) + '% ' + (oy * 100).toFixed(2) + '%';
+    video.style.transform = d > 1.001 ? 'scale(' + d.toFixed(3) + ')' : '';
+    $('zoom').value = Math.round(100 * Math.log(zs.z) / Math.log(Math.max(1.0001, zMax())));
+    $('zoomVal').textContent = '×' + zs.z.toFixed(1) + (zcam.optMax > 1.001 ? '(光学×' + zs.opt.toFixed(1) + ')' : '(デジタル)');
+  }
+  $('zoom').oninput = () => setZoom(Math.exp(Math.log(zMax()) * $('zoom').value / 100), true);
+  $('zoomAuto').checked = localStorage.getItem('zoomAuto') !== '0';
+  $('zoomAuto').onchange = () => { localStorage.setItem('zoomAuto', zAuto() ? '1' : '0'); if (!zAuto()) setZoom(zs.z); };
+  // ピンチで拡大・縮小
+  let pinch = null;
+  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  $('vbox').addEventListener('touchstart', (e) => { if (e.touches.length === 2) { pinch = { d: dist(e.touches), z: zs.z }; e.preventDefault(); } }, { passive: false });
+  $('vbox').addEventListener('touchmove', (e) => { if (pinch && e.touches.length === 2) { setZoom(pinch.z * dist(e.touches) / pinch.d, true); e.preventDefault(); } }, { passive: false });
+  $('vbox').addEventListener('touchend', (e) => { if (e.touches.length < 2) pinch = null; });
+  window.addEventListener('resize', zoomUI);
 
   async function begin() {
-    $('start').hidden = true; $('again').hidden = true; $('relayBox').hidden = true; window.SPRelay && SPRelay.stop(); sync = null; flash.style.display = 'none'; $('clock').hidden = true; video.hidden = false; $('demoBox').hidden = true; window.SPDemo && SPDemo.reset();
-    est = new SP.OffsetEstimator(); decoded = tried = decodeMsSum = 0; lastPayload = null; mode = 0; track = null; kind = ''; stripReads = 0;
+    $('start').hidden = true; $('again').hidden = true; $('relayBox').hidden = true; window.SPRelay && SPRelay.stop(); sync = null; flash.style.display = 'none'; $('clock').hidden = true; $('vbox').hidden = false; $('zoomRow').hidden = false; $('demoBox').hidden = true; window.SPDemo && SPDemo.reset();
+    est = new SP.OffsetEstimator(); decoded = tried = decodeMsSum = 0; lastPayload = null; good = -1; probe = 0; alt = false; track = null; kind = ''; stripReads = 0;
     if ($('decoder').value === 'zxing') { status('読み取りの準備中…'); await initZX(); }
     try { await startCamera(); } catch (e) { status('カメラを起動できません'); log(String(e) + '\n(HTTPS または localhost で開いているか確認)'); $('start').hidden = false; return; }
     try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* 未対応は無視 */ }
@@ -111,17 +180,16 @@
   }
   const lib = () => ($('decoder').value === 'zxing' && zxState === 'ok' ? 'zxing' : 'jsqr');
 
-  // 0: 画面全体を縮小して読む / 1: 中央の半分を等倍で切り出して読む
-  // (ピントのためにQRから離れたときや、斜めから撮ってQRが横に縮んで写ったとき、縮小するとモジュールが潰れるため。
-  //  test/angle.js の実験では、同じ画像でも等倍切り出しのほうが15〜30°ほど深い角度まで読めた)
-  let mode = 0;
-  function grab(m, vw, vh) {
-    const sx = m ? vw * 0.25 : 0, sy = m ? vh * 0.25 : 0, sw = m ? vw * 0.5 : vw, sh = m ? vh * 0.5 : vh;
-    const sc = Math.min(1, 960 / sw);
-    const w = Math.round(sw * sc), h = Math.round(sh * sc);
+  // どこを読むか(js/zoom.js の searchRects): 0 = ズームの切り出し全体、1〜 = 探す場所(等倍タイル3×3、または中央を2倍に拡大)
+  // (縮小するとモジュールが潰れるため。test/angle.js の実験では、同じ画像でも等倍切り出しのほうが15〜30°ほど深い角度まで読めた)
+  // 読めた場所 good があれば、読めなかったフレームは good と探す場所 probe を交互に試す
+  let good = -1, probe = 0, alt = false;
+  function grab(rect) {
+    const sc = SPZoom.scaleOf(rect.sw);
+    const w = Math.round(rect.sw * sc), h = Math.round(rect.sh * sc);
     if (work.width !== w || work.height !== h) { work.width = w; work.height = h; }
-    wctx.drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
-    return wctx.getImageData(0, 0, w, h);
+    wctx.drawImage(video, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, w, h);
+    return { img: wctx.getImageData(0, 0, w, h), sc };
   }
   // コードを1つ探して読む。{ text, format, corners: [左上,右上,右下,左下] }
   async function locate(img) {
@@ -134,7 +202,7 @@
 
   // 独自方式(js/gray.js)の追跡: 固定QRの位置が分かったら、次のフレームからは同じ位置のカウンタ帯だけ読む(1 ms 未満)。
   // QRは4フレームに1回読み直す(手ぶれで位置がずれるのと、マスターが約1秒ごとに基準を更新するため)。
-  // track = { corners, m(読んだ領域), a(固定QRの中身), lastK, age }
+  // track = { corners, rect(読んだ領域), a(固定QRの中身), lastK, age }
   let track = null, kind = '', stripReads = 0;
   function readStrip(img, t) {
     const s = SPGray.sample(img.data, img.width, img.height, t.corners);
@@ -154,22 +222,40 @@
     //  30fpsのカメラだと「QRの切り替えをまたいだ読めないフレーム」ばかりを拾い続けて抜け出せなくなることがあった。
     //  2回目の drawImage は次のフレームを描いてしまい、撮影時刻 cap とずれることもあった)
     // 画像の取り込み(drawImage)は await より前に済ませる(撮影時刻 cap のフレームを確実に読むため)
-    const img = grab(track ? track.m : mode, vw, vh);
-    let p = null;
+    const rects = SPZoom.searchRects(SPZoom.crop(vw, vh, SPZoom.digital(zs), zs.cx, zs.cy));
+    if (probe >= rects.length) probe = 0;
+    if (probe === good) probe = (probe + 1) % rects.length;
+    const ri = track ? -1 : (good >= 0 && !alt ? good : probe);
+    const rect = track ? track.rect : rects[ri];
+    const { img, sc } = grab(rect);
+    let p = null, found = null;
     if (track && track.age < 4) {
       track.age++;
       p = readStrip(img, track);
       if (!p) track = null;
     } else {
-      const m = track ? track.m : mode;
       const code = await locate(img);
-      if (!code) { if (!track) mode = 1 - mode; track = null; }
-      else {
+      if (!code) {
+        if (!track) { if (ri === probe) probe = (probe + 1) % rects.length; alt = good >= 0 && !alt; }
+        track = null;
+      } else {
+        found = SPZoom.measure(SPZoom.toVideo(code.corners, rect, sc), vw, vh);
+        if (ri >= 0) { good = ri; alt = false; }
         const a = SPGray.decode(code.text);
-        if (a) { track = { corners: code.corners, m, a, lastK: null, age: 0 }; kind = '独自(QR+Grayカウンタ)'; p = readStrip(img, track); }
+        if (a) { track = { corners: code.corners, rect, a, lastK: null, age: 0 }; kind = '独自(QR+Grayカウンタ)'; p = readStrip(img, track); }
         else { track = null; p = SP.decode(code.text); if (p) kind = code.format === 'DataMatrix' ? 'Data Matrix' : 'QR'; }
       }
     }
+    // 自動ズーム: 読めたコードの大きさと位置から寄る・引く(光学ズームの反映中とその直後は待つ)
+    misses = p ? 0 : misses + 1;
+    if (misses > 90) good = -1;   // 3秒ほど読めなければ、読めた場所を忘れて探し直す
+    if (zAuto() && !zcam.busy && performance.now() > zcam.settle && (found || !track)) {
+      const n = SPZoom.auto(zs, zcam, found, misses, vw, vh);
+      if (n.z !== zs.z) { good = 0; alt = false; if (n.z < zs.z) misses = 0; }
+      if (n.opt !== zs.opt) { zcam.cur = n.opt; applyOptical(n.opt); }
+      zs = n;
+    }
+    zoomUI();
     decodeMsSum += performance.now() - t1; tried++;
     if (p) { decoded++; est.add(cap, p); lastPayload = p; }
     const r = est.result();
@@ -177,6 +263,7 @@
     log('カメラ ' + camInfo + '\n経過 ' + el.toFixed(1) + 's / 解析 ' + tried + ' フレーム(読めた ' + decoded + ')\n' +
         '切り替え検出 ' + est.count + ' 回 / 平均デコード ' + (decodeMsSum / Math.max(1, tried)).toFixed(1) + ' ms\n' +
         '読んでいるQR: ' + srcLabel(est.hop, est.upErr) + '\n' +
+        'ズーム ' + $('zoomVal').textContent + (zAuto() ? ' 自動' : '') + ' / 読んだ場所 ' + (track ? '追跡' : ri) + '\n' +
         'コード: ' + (kind || '-') + ' / 読み取り: ' + (lib() === 'zxing' ? 'zxing-wasm' : 'jsQR' + ($('decoder').value === 'zxing' ? '(zxing-wasm を読み込めなかったため)' : '')) +
         (stripReads ? '(カウンタ読み ' + stripReads + ' 回)' : '') + '\n' +
         (r ? '推定オフセット ' + r.offset.toFixed(1) + ' ms (±' + r.halfWidth.toFixed(1) + ' ms, ' + r.method + ' ' + r.n + '/' + r.total + ')' : '推定中…') +
@@ -196,7 +283,7 @@
     // 誤差は段ごとに積み重なるので、自分の推定誤差に中継元の累積誤差を足したものを「累積誤差」とする
     sync = { offset: r.offset, halfWidth: r.halfWidth, startMs: est.startMs, loop: est.loop,
              hop: est.hop + 1, total: r.halfWidth + est.upErr };
-    $('again').hidden = false; $('relayBox').hidden = false; $('clock').hidden = false; video.hidden = true; $('demoBox').hidden = false;
+    $('again').hidden = false; $('relayBox').hidden = false; $('clock').hidden = false; $('vbox').hidden = true; $('zoomRow').hidden = true; $('demoBox').hidden = false;
     requestAnimationFrame(tick);
   }
 

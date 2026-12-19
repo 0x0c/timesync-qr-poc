@@ -6,7 +6,12 @@
 <style>
   html,body{margin:0;height:100%;background:#0b1020;color:#e8eefc;font:16px/1.5 system-ui,sans-serif}
   #wrap{min-height:100%;display:flex;flex-direction:column;gap:10px;padding:12px;box-sizing:border-box}
-  video{width:100%;max-height:46vh;background:#000;object-fit:contain;border-radius:8px}
+  /* カメラのプレビュー。枠は映像と同じ縦横比(js/phone.js が大きさを決める)。ズーム中は映像を拡大して枠で切る */
+  #vbox{position:relative;overflow:hidden;background:#000;border-radius:8px;align-self:center;width:100%;aspect-ratio:16/9;max-height:46vh;touch-action:none}
+  #vbox video{width:100%;height:100%;display:block;object-fit:fill}
+  #zoomRow{display:flex;gap:8px;align-items:center}
+  #zoomRow input[type=range]{flex:1}
+  #zoomVal{min-width:7.5em;font-variant-numeric:tabular-nums;font-size:14px}
   button,select{font:inherit;padding:10px 14px;border-radius:8px;border:0;background:#2a66f2;color:#fff}
   button.sub{background:#2b3558}
   #status{font-size:20px;font-weight:700}
@@ -38,7 +43,9 @@
 <div id="wrap">
   <div id="status">待機中</div>
   <div id="clock" hidden><small>同期後のショー時刻</small><span id="clockVal"></span></div>
-  <video id="v" playsinline muted></video>
+  <div id="vbox"><video id="v" playsinline muted></video></div>
+  <div id="zoomRow"><span>ズーム</span><input id="zoom" type="range" min="0" max="100" value="0" aria-label="ズーム"><span id="zoomVal">×1.0</span>
+    <label><input type="checkbox" id="zoomAuto" checked> 自動</label></div>
   <div class="row">
     <button id="start">カメラを起動して同期</button>
     <button id="again" class="sub" hidden>再同期</button>
@@ -87,7 +94,7 @@
  * GitHub Pages はデプロイごとに Last-Modified が変わるので、それを ?v= に付けて読み込む。 */
 (function () {
   const v = Date.parse(document.lastModified) || Date.now();
-  const files = ['vendor/jsQR.js', 'vendor/qrcode.js', 'vendor/zxing-wasm/full.js', 'js/zx.js', 'js/qrdraw.js', 'js/common.js', 'js/gray.js', 'js/codegen.js', 'js/phone.js', 'js/demo-fx.js', 'js/demo.js', 'js/relay.js', 'js/reload.js'];
+  const files = ['vendor/jsQR.js', 'vendor/qrcode.js', 'vendor/zxing-wasm/full.js', 'js/zx.js', 'js/qrdraw.js', 'js/common.js', 'js/gray.js', 'js/codegen.js', 'js/zoom.js', 'js/phone.js', 'js/demo-fx.js', 'js/demo.js', 'js/relay.js', 'js/reload.js'];
   (function next(i) {
     if (i >= files.length) return;
     const s = document.createElement('script');
