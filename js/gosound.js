@@ -36,7 +36,7 @@
   /* ---------- 音を作る ----------
    * 鈴の音: 正弦波 + 少しだけ 2.76倍の倍音(ベルらしさ。検出に使う音程とは重ならない)、5ms で立ち上がり 0.3秒ほどで消える */
   function synth(cue, rate, volume) {
-    const amp = 0.5 * Math.min(1, Math.max(0.05, (volume == null ? 50 : volume) / 100));
+    const amp = 0.9 * Math.min(1, Math.max(0.05, (volume == null ? 70 : volume) / 100));
     const len = Math.ceil(rate * (SECOND_MS + NOTE_MS * 4 + 700) / 1000), out = new Float32Array(len);
     const note = (f, t0) => {
       const s0 = Math.round(t0 * rate / 1000), n = Math.round(rate * 0.9);
@@ -135,25 +135,48 @@
 
   const api = { FREQS, CUES, NOTE_MS, SECOND_MS, GRID_MS, DELAY_MS, synth, detector, timeFromHeard, plan, tap: null };
 
-  /* ---------- 鳴らす(マスター。ボタンを押した処理の中で呼ぶこと: ブラウザは操作なしでは音を出せない) ---------- */
+  /* ---------- 鳴らす(マスター) ----------
+   * ブラウザは操作(クリック・キー)の中でしか音を出し始められない。Safari / iOS では、操作の中で AudioContext を作って
+   * resume し、何か(無音でよい)を鳴らしておかないと、後から鳴らした音が出ないことがある。
+   * そこで最初の操作で prime() を呼んで準備し、鳴らすときに止まっていたら resume を待ってから時刻を計算し直して鳴らす。
+   * iOS / iPadOS はマナーモード(消音スイッチ)だと Web Audio が鳴らないので、対応していれば audioSession を playback にする。 */
   let outCtx = null;
   const AC = () => (typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext));
-  function unlockOut() {
-    try { outCtx = outCtx || new (AC())(); outCtx.resume(); } catch (e) { outCtx = null; }
+  function prime() {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback';
+    } catch (e) { /* 未対応は無視 */ }
+    try {
+      if (!outCtx || outCtx.state === 'closed') outCtx = new (AC())();
+      if (outCtx.state !== 'running') outCtx.resume().catch(() => {});
+      // 無音を1つ鳴らす(Safari / iOS の解除)
+      const b = outCtx.createBuffer(1, 1, outCtx.sampleRate), s = outCtx.createBufferSource();
+      s.buffer = b; s.connect(outCtx.destination); s.start(0);
+    } catch (e) { outCtx = null; }
     return outCtx;
   }
-  // inMs 後(今から)にチャイムを鳴らし始める。出力の遅れ(outputLatency)のぶん早めに出す。戻り値: チャイムの長さ(秒)
+  const outState = () => (outCtx ? outCtx.state + ' ' + (outCtx.sampleRate / 1000).toFixed(1) + 'kHz' : 'なし');
+  // inMs 後(今から)にチャイムを鳴らし始める。出力の遅れ(outputLatency)のぶん早めに出す。
+  // 戻り値: Promise<{ seconds: チャイムの長さ, state: 音声の状態 }>。鳴らせなければ reject
   // テスト用: SPGo.tap が関数なら、鳴らす波形と鳴らし始めまでの秒数をそれにも渡す(ヘッドレスでスマホのマイクに流し込む)
-  api.play = function (cue, inMs, volume) {
-    const ctx = unlockOut(), rate = ctx ? ctx.sampleRate : 48000;
+  api.prime = prime;
+  api.outState = outState;
+  api.play = async function (cue, inMs, volume) {
+    const due = (typeof performance !== 'undefined' ? performance.now() : 0) + inMs;   // 鳴らし始める時刻(performance.now)
+    const ctx = prime(), rate = ctx ? ctx.sampleRate : 48000;
     const w = synth(cue, rate, volume);
-    if (ctx) {
-      const buf = ctx.createBuffer(1, w.length, rate); buf.getChannelData(0).set(w);
-      const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
-      s.start(ctx.currentTime + Math.max(0, inMs / 1000 - (ctx.outputLatency || ctx.baseLatency || 0)));
-    }
     if (typeof api.tap === 'function') api.tap(w, rate, Math.max(0, inMs / 1000));
-    return w.length / rate;
+    if (!ctx) throw new Error('このブラウザでは音を出せません');
+    if (ctx.state !== 'running') {
+      // 止まっていたら再開を待つ(最大 1 秒)
+      await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 1000))]).catch(() => {});
+      if (ctx.state !== 'running') throw new Error('ブラウザが音を止めています(' + outState() + ')。ページを一度クリックしてからもう一度押してください');
+    }
+    const buf = ctx.createBuffer(1, w.length, rate); buf.getChannelData(0).set(w);
+    const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
+    const wait = (due - performance.now()) / 1000 - (ctx.outputLatency || ctx.baseLatency || 0);
+    s.start(ctx.currentTime + Math.max(0, wait));
+    return { seconds: w.length / rate, state: outState(), late: wait < -0.05 };
   };
 
   /* ---------- 聞く(スマホ。マイク) ----------

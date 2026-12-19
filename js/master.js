@@ -61,7 +61,9 @@
   const showHold = () => document.body.classList.toggle('hold', hold());
   $('startMode').onchange = () => { localStorage.setItem('startMode', $('startMode').value); showHold(); start(true); };   // 切り替えたらその方法でやり直す
   showHold();
-  $('goVol').value = localStorage.getItem('goVol') || 50;
+  $('goVol').value = localStorage.getItem('goVol') || 70;
+  // 最初の操作(クリック・キー)で音声を準備しておく(Safari / iOS は操作の中で準備しないと鳴らないことがある)
+  ['pointerdown', 'keydown'].forEach((t) => addEventListener(t, () => { if (hold()) SPGo.prime(); }, { capture: true }));
   $('goVol').onchange = () => localStorage.setItem('goVol', $('goVol').value);
   let lastCue = null;
   function cue(kind) {
@@ -72,10 +74,14 @@
     if (!started) { started = true; qrOn = true; $('idle').hidden = true; }   // 切り替えの予定はそのまま(同期中のスマホを邪魔しない)
     SPMasterDemo.unlockAudio();
     const name = kind === 'go' ? 'Go' : 'Stop';
-    try {
-      SPGo.play(kind, pl.e - now, +$('goVol').value || 50);
-      $('goInfo').innerHTML = '<small>' + name + ': ' + SP.tc(pl.e) + ' にチャイム → ' + SP.tc(pl.at) + (kind === 'go' ? ' に開始' : ' に停止') + '</small>';
-    } catch (e) { $('goInfo').innerHTML = '<small>音を出せません: ' + (e.message || e) + (kind === 'go' ? '(QRには T が載っています)' : '') + '</small>'; }
+    const head = name + ': ' + SP.tc(pl.e) + ' にチャイム → ' + SP.tc(pl.at) + (kind === 'go' ? ' に開始' : ' に停止');
+    $('goInfo').innerHTML = '<small>' + head + '</small>';
+    SPGo.play(kind, pl.e - now, +$('goVol').value || 70).then((r) => {
+      $('goInfo').innerHTML = '<small>' + head + '(音声 ' + r.state + (r.late ? '・遅れて鳴らしました' : '') + ')</small>';
+    }).catch((e) => {
+      $('goInfo').innerHTML = '<small style="color:#f88">' + head + ' — 音を出せません: ' + (e.message || e) + (kind === 'go' ? '(QRには T が載っています)' : '') + '</small>';
+      minimize(false);   // 最小化中でも知らせる
+    });
     lastCue = { kind, e: pl.e, at: pl.at };
   }
   $('goBtn').onclick = () => cue('go');
