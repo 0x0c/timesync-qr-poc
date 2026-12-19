@@ -15,23 +15,12 @@
     if (!on) return;
     const api = SP_(), now = api && api.showNow();
     if (now == null) { stop(); return; }
-    const W = innerWidth, H = innerHeight, m = Math.min(W, H);
+    const W = innerWidth, H = innerHeight;
     SPFx.fitCanvas(cv, W, H);
-    const s = SPFx.scene(SPFx.phase(now), pos(), count());
     beeper.update(now, pos(), count());
 
-    ctx.fillStyle = s.bg; ctx.fillRect(0, 0, W, H);
-    const fg = s.light ? 'rgba(0,0,0,.85)' : 'rgba(255,255,255,.92)';
-    if (s.text) SPFx.drawCountdown(ctx, s, W / 2, H / 2, m * 0.38);
-    SPFx.drawSweep(ctx, now, W - m * 0.09 - 18, m * 0.09 + 42, m * 0.09, fg);
-
-    // 下部: ショー時刻(ms)と位置
-    ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    ctx.font = '700 ' + Math.round(m * 0.09) + 'px ui-monospace,SFMono-Regular,Menlo,monospace';
-    ctx.fillText((now / 1000).toFixed(3) + ' s', W / 2, H - m * 0.12);
-    ctx.font = Math.round(m * 0.045) + 'px system-ui,sans-serif';
-    ctx.fillText(pos() + ' / ' + count() + ' 台目 ・ ±' + api.halfWidth().toFixed(0) + ' ms ・ タップで終了', W / 2, H - m * 0.05);
-
+    SPFx.drawPhone(ctx, now, 0, 0, W, H, pos(), count(),
+      pos() + ' / ' + count() + ' 台目 ・ ±' + api.halfWidth().toFixed(0) + ' ms ・ タップで終了');
     requestAnimationFrame(draw);
   }
 

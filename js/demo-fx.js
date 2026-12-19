@@ -80,11 +80,31 @@
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(ang) * r * 0.9, y + Math.sin(ang) * r * 0.9); ctx.stroke();
   }
 
+  /* スマホのデモ画面1枚ぶんを (x,y,W,H) に描く。スマホ本体(js/demo.js)と、
+   * マスターの小窓(js/master-demo.js)で同じ関数を使うので、見た目も中身も同じになる */
+  function drawPhone(ctx, now, x, y, W, H, p, n, footer) {
+    const s = scene(phase(now), p, n), m = Math.min(W, H);
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, W, H); ctx.clip(); ctx.translate(x, y);
+    ctx.fillStyle = s.bg; ctx.fillRect(0, 0, W, H);
+    const fg = s.light ? 'rgba(0,0,0,.85)' : 'rgba(255,255,255,.92)';
+    if (s.text) drawCountdown(ctx, s, W / 2, H / 2, m * 0.38);
+    drawSweep(ctx, now, W - m * 0.09 - m * 0.05, m * 0.09 + m * 0.11, m * 0.09, fg);
+    // 下部: ショー時刻(ms)と位置
+    ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.font = '700 ' + Math.round(m * 0.09) + 'px ui-monospace,SFMono-Regular,Menlo,monospace';
+    ctx.fillText((now / 1000).toFixed(3) + ' s', W / 2, H - m * 0.12);
+    if (footer) {
+      ctx.font = Math.round(m * 0.045) + 'px system-ui,sans-serif';
+      ctx.fillText(footer, W / 2, H - m * 0.05);
+    }
+    ctx.restore();
+  }
+
   function fitCanvas(cv, W, H) {
     const dpr = devicePixelRatio || 1, w = Math.round(W * dpr), h = Math.round(H * dpr);
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  window.SPFx = { CYCLE, scene, phase, Beeper, drawCountdown, drawSweep, fitCanvas };
+  window.SPFx = { CYCLE, scene, phase, Beeper, drawCountdown, drawSweep, drawPhone, fitCanvas };
 })();
