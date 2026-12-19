@@ -19,8 +19,11 @@
       return ready;
     },
     // ImageData から QR / Data Matrix を1つ読む。読めたら { text, format, corners: [左上,右上,右下,左下] }
-    async read(img) {
-      const r = await ZXingWASM.readBarcodes(img, { formats: ['QRCode', 'DataMatrix'], tryInvert: false, maxNumberOfSymbols: 1 });
+    // 速度のため既定の「tryHarder / tryRotate / tryDownscale」のうち tryHarder と tryRotate を切っている(tryRotate は1次元バーコードを90°回して読む指定で、QR・Data Matrix には効かない。
+    // tryHarder を切っても、test/ の斜め・小さい・ぼけ・ローリングシャッターの条件で成功数は変わらず、1回の解析は約1/3になる)。
+    // formats: 読むコードの種類(分かっているときは1つに絞ると約半分の時間になる)
+    async read(img, formats) {
+      const r = await ZXingWASM.readBarcodes(img, { formats: formats || ['QRCode', 'DataMatrix'], tryInvert: false, tryHarder: false, tryRotate: false, maxNumberOfSymbols: 1 });
       const c = r.find((x) => x.isValid);
       return c ? { text: c.text, format: c.format, corners: toPts(c.position) } : null;
     },
