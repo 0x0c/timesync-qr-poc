@@ -23,34 +23,68 @@
     } catch (e) { /* 無視 */ }
   }
 
-  async function startCamera() {
-    const id = $('cam').value;
-    const base = id ? { deviceId: { exact: id } } : { facingMode: 'environment' };
+  // iPhone 13 Pro / 14 Pro 系の広角(メイン)カメラは最短撮影距離が約15〜20cmと長く、
+  // QRに近づけるとピントが合わずに読めない。純正カメラのように超広角(マクロ)へ自動で切り替わるのは
+  // 「トリプルカメラ」「デュアル広角カメラ」という仮想カメラを選んだときだけなので、自動選択ではそれを優先する。
+  const MULTI_CAMS = [/triple|トリプル/i, /dual wide|デュアル広角/i];
+  function pickMultiCamera(devs) {
+    for (const re of MULTI_CAMS) {
+      const d = devs.find((x) => re.test(x.label));
+      if (d) return d;
+    }
+    return null;
+  }
+
+  async function openCamera(base) {
     // 高フレームレートを優先し、通らなければ段階的に緩める
     const tries = [
       Object.assign({}, base, { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } }),
       Object.assign({}, base, { width: { ideal: 1280 }, height: { ideal: 720 } }),
-      id ? { deviceId: { exact: id } } : true
+      base.deviceId ? { deviceId: base.deviceId } : true
     ];
     let err;
     for (const v of tries) {
-      try { stream = await navigator.mediaDevices.getUserMedia({ video: v, audio: false }); break; } catch (e) { err = e; }
+      try { return await navigator.mediaDevices.getUserMedia({ video: v, audio: false }); } catch (e) { err = e; }
     }
-    if (!stream) throw err;
+    throw err;
+  }
+
+  async function startCamera() {
+    const id = $('cam').value;
+    stream = await openCamera(id ? { deviceId: { exact: id } } : { facingMode: 'environment' });
+    if (!id) {
+      // 許可を得た後でないとカメラ名が取れないので、一度開いてから仮想カメラがあれば開き直す
+      try {
+        const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+        const multi = pickMultiCamera(devs);
+        const cur = stream.getVideoTracks()[0].getSettings().deviceId;
+        if (multi && multi.deviceId && multi.deviceId !== cur) {
+          stopCamera();
+          try { stream = await openCamera({ deviceId: { exact: multi.deviceId } }); }
+          catch (e) { stream = await openCamera({ facingMode: 'environment' }); }
+        }
+      } catch (e) { /* 列挙できなければそのまま */ }
+    }
+    const track = stream.getVideoTracks()[0];
+    // 連続オートフォーカスに対応していれば明示的に指定(Android Chrome など)
+    try {
+      const caps = track.getCapabilities ? track.getCapabilities() : {};
+      if (caps.focusMode && caps.focusMode.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+    } catch (e) { /* 未対応は無視 */ }
     video.srcObject = stream; await video.play();
-    const st = stream.getVideoTracks()[0].getSettings();
-    camInfo = (st.width || '?') + 'x' + (st.height || '?') + ' @' + (st.frameRate ? Math.round(st.frameRate) : '?') + 'fps';
+    const st = track.getSettings();
+    camInfo = (track.label ? track.label + ' ' : '') + (st.width || '?') + 'x' + (st.height || '?') + ' @' + (st.frameRate ? Math.round(st.frameRate) : '?') + 'fps';
     listCameras();
   }
   function stopCamera() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
 
   async function begin() {
     $('start').hidden = true; $('again').hidden = true; sync = null; flash.style.display = 'none'; $('clock').hidden = true; video.hidden = false; $('demoBox').hidden = true; window.SPDemo && SPDemo.stop();
-    est = new SP.OffsetEstimator(); decoded = tried = decodeMsSum = 0; lastPayload = null;
+    est = new SP.OffsetEstimator(); decoded = tried = decodeMsSum = 0; lastPayload = null; mode = 0;
     try { await startCamera(); } catch (e) { status('カメラを起動できません'); log(String(e) + '\n(HTTPS または localhost で開いているか確認)'); $('start').hidden = false; return; }
     try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* 未対応は無視 */ }
     scanning = true; scanT0 = performance.now();
-    status('スクリーンのQRを撮影してください(3〜5秒)');
+    status('スクリーンのQRを撮影してください(3〜5秒)\n読めないときはQRから少し離れてください(20cm以上)');
     if (rvfcSupported) video.requestVideoFrameCallback(onFrame); else requestAnimationFrame(() => onFrame(performance.now(), {}));
   }
 
@@ -64,15 +98,26 @@
     }
   }
 
+  // 0: 画面全体を縮小して読む / 1: 中央の半分を等倍で切り出して読む
+  // (ピントのためにQRから離れると、QRが小さく写り縮小で潰れるため。超広角に切り替わったときも同様)
+  let mode = 0;
+  function decodeRegion(m, vw, vh) {
+    const sx = m ? vw * 0.25 : 0, sy = m ? vh * 0.25 : 0, sw = m ? vw * 0.5 : vw, sh = m ? vh * 0.5 : vh;
+    const sc = Math.min(1, 960 / sw);
+    const w = Math.round(sw * sc), h = Math.round(sh * sc);
+    if (work.width !== w || work.height !== h) { work.width = w; work.height = h; }
+    wctx.drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
+    const img = wctx.getImageData(0, 0, w, h);
+    return jsQR(img.data, w, h, { inversionAttempts: 'dontInvert' });
+  }
+
   function processFrame(cap) {
     const vw = video.videoWidth, vh = video.videoHeight;
     if (!vw) return;
-    const sc = Math.min(1, 960 / vw);
-    work.width = Math.round(vw * sc); work.height = Math.round(vh * sc);
-    wctx.drawImage(video, 0, 0, work.width, work.height);
-    const img = wctx.getImageData(0, 0, work.width, work.height);
     const t1 = performance.now();
-    const code = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+    // まず前回読めた方式で試し、だめならもう一方も試す
+    let code = decodeRegion(mode, vw, vh);
+    if (!code) { code = decodeRegion(1 - mode, vw, vh); if (code) mode = 1 - mode; }
     decodeMsSum += performance.now() - t1; tried++;
     if (code) {
       const p = SP.decode(code.data);
