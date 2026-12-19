@@ -32,7 +32,7 @@
   #demoCtl span{min-width:4.2em;text-align:center;font-variant-numeric:tabular-nums}
   /* 中継QR: 同期済みのスマホが出す同期用QR。白地の全画面 */
   #goBox{display:flex;flex-direction:column;gap:8px;padding:10px;background:#121a33;border-radius:8px}
-  #goBox label{display:flex;align-items:center;gap:6px}
+  #goBox label, #syncOpt label{display:flex;align-items:center;gap:6px}
   #relayBox{display:flex;flex-direction:column;gap:8px;padding:10px;background:#121a33;border-radius:8px}
   #relay{position:fixed;inset:0;z-index:7;background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
     padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));box-sizing:border-box;text-align:center;font-size:15px}
@@ -62,6 +62,7 @@
       <option value="zxing">読み取り: zxing-wasm</option>
       <option value="jsqr">読み取り: jsQR(従来)</option>
     </select>
+    <label><input type="checkbox" id="goAuto" checked> 音の合図(Go/Stop)も聞く</label>
     <label id="syncErrBox">±<input id="syncErr" type="number" min="1" max="500" value="30" style="width:4em;font:inherit;padding:8px;border-radius:8px;border:0"> ms 以下</label>
   </div>
   <div id="demoBox" hidden>
@@ -75,12 +76,11 @@
     <small style="opacity:.7">同期した端末を左から順に並べ、位置を1, 2, 3…と選んでください。ショー開始時刻Tになると自動でショー画面(30秒)が出ます。全画面にしたいときや音を鳴らしたいときは、Tの前にこのボタンを押してください。</small>
   </div>
   <div id="goBox" hidden>
-    <b>音でGo</b>
-    <button id="goListen">マイクでGo合図を待つ</button>
+    <b>音の合図(Go / Stop)</b>
+    <button id="goListen">マイクで合図を聞く</button>
     <div class="row" style="align-items:center"><span>入力</span><meter id="goLevel" min="0" max="0.3" value="0" style="flex:1"></meter></div>
-    <label><input type="checkbox" id="goStopMic" checked> 合図を受けたらマイクを止める</label>
     <div id="goInfo" style="font-size:14px"></div>
-    <small style="opacity:.7">マスターが「Go待ち」のときは、ここでマイクをオンにしておくと、マスターの「Go」の音(ピロピロという約1.6秒の音×2回)を聞いてショー開始時刻Tを受け取ります。T はQRで合わせた時計で数えるので、音が届く遅れはずれになりません。スピーカーから離れすぎたり、周りがうるさいと聞き取れないことがあります(そのときは「再同期」でQRを読み直せば T も受け取れます)。マイクを使っている間は、機種によってショーの音が小さくなることがあります。</small>
+    <small style="opacity:.7">マスターが「音で開始」のときは、マスターのチャイムを聞いて始まり・止まります。Go はド・ミ・ソ・ド → ド・ソ・ミ・ド(その5秒後に開始)、Stop はソ・ド・ソ・ド → ド・ミ・ド・ミ(その3秒後に停止)。開始・停止の時刻はQRで合わせた時計で数えるので、音が届く遅れはずれになりません。「音の合図も聞く」がオン(既定)なら、同期を始めるときにマイクもオンにします(マイクの許可が出ます)。スピーカーから離れすぎたり、周りがうるさいと聞き取れないことがあります(Go を聞き逃しても「再同期」でQRを読み直せば開始時刻を受け取れます)。マイクを使っている間は、機種によってショーの音が小さくなることがあります。</small>
   </div>
   <div id="relayBox" hidden>
     <b>ほかのスマホを同期させる</b>
@@ -104,7 +104,7 @@
  * GitHub Pages はデプロイごとに Last-Modified が変わるので、それを ?v= に付けて読み込む。 */
 (function () {
   const v = Date.parse(document.lastModified) || Date.now();
-  const files = ['vendor/jsQR.js', 'vendor/qrcode.js', 'vendor/zxing-wasm/full.js', 'js/zx.js', 'js/qrdraw.js', 'js/common.js', 'js/gray.js', 'js/codegen.js', 'js/zoom.js', 'js/scan.js', 'js/phone.js', 'js/demo-fx.js', 'js/demo.js', 'vendor/ggwave/ggwave.js', 'js/gosound.js', 'js/phone-go.js', 'js/relay.js', 'js/reload.js'];
+  const files = ['vendor/jsQR.js', 'vendor/qrcode.js', 'vendor/zxing-wasm/full.js', 'js/zx.js', 'js/qrdraw.js', 'js/common.js', 'js/gray.js', 'js/codegen.js', 'js/zoom.js', 'js/scan.js', 'js/phone.js', 'js/demo-fx.js', 'js/demo.js', 'js/gosound.js', 'js/phone-go.js', 'js/relay.js', 'js/reload.js'];
   (function next(i) {
     if (i >= files.length) return;
     const s = document.createElement('script');
