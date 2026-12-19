@@ -62,7 +62,7 @@
     let pat = level === sec.level ? plan(show)[si] : pats[(si + Math.floor(barsIn / 4)) % pats.length];
     if (level === 2 && barsIn >= 8) pat = pats[(pats.indexOf(pat) + Math.floor(barsIn / 8)) % pats.length];
     const H0 = sec.hue, label = sec.label;
-    const out = (bg, L, paint) => ({ part: 'song', bg, light: L > 58, section: label, paint });
+    const out = (bg, L, paint) => ({ part: 'song', bg, light: L > 58, section: '区間' + (si + 1) + '/' + secs.length, kind: label, paint });
 
     // 曲の終わり: 最後の4秒で暗くなる
     const fadeEnd = Math.max(0, Math.min(1, (show.durMs - t) / 4000));
