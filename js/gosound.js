@@ -198,10 +198,11 @@
       src.connect(sp); sp.connect(mute); mute.connect(ctx.destination);
       // かたまりの時刻: 呼ばれる時刻は数十ms ばらつく(遅れることはあっても早まることはない)ので、
       // 「今 - それまでに届いたサンプル数ぶんの時間」の直近 約8秒の最小値を、最初のサンプルの時刻とする(サンプル数で数えるのでばらつかない)
-      let total = 0;
+      let total = 0, lastAt = performance.now();
       const base = [];
       sp.onaudioprocess = (e) => {
         const x = e.inputBuffer.getChannelData(0);
+        lastAt = performance.now();
         total += x.length;
         const span = total * 1000 / rate;
         base.push(performance.now() - span); if (base.length > 200) base.shift();
@@ -218,7 +219,12 @@
         stream.getTracks().forEach((t) => t.stop());
         ctx.close().catch(() => {});
       };
-      return { stop, rate, label: (stream.getAudioTracks()[0] || {}).label || '' };
+      // 状態(見張り用): iOS ではほかの音・画面の切り替えなどで、マイクのトラックが止まったり(muted / ended)、
+      // AudioContext が interrupted / suspended になったりして、音が届かなくなることがある
+      const track = stream.getAudioTracks()[0];
+      const status = () => ({ state: ctx.state, muted: !!(track && track.muted), ended: !track || track.readyState === 'ended', silentMs: performance.now() - lastAt });
+      const resume = () => ctx.resume().catch(() => {});
+      return { stop, rate, status, resume, ctx, track, label: (track || {}).label || '' };
     } catch (e) {
       stream.getTracks().forEach((t) => t.stop());
       if (ctx) ctx.close().catch(() => {});

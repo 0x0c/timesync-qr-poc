@@ -7,7 +7,7 @@
   const cv = $('fx'), ctx = cv.getContext('2d');
   const beeper = new SPFx.Beeper();
 
-  const count = () => Math.min(12, Math.max(1, +$('demoN').value || 3));
+  const count = () => Math.min(12, Math.max(1, +$('demoN').value || 4));
 
   function roundRect(x, y, w, h, r) {
     ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
@@ -112,6 +112,7 @@
       const si = SPFx.scene(t, i, n), x = x0 + (i - 1) * (pw + gap);
       roundRect(x, rowY, pw, ph, pw * 0.14);
       ctx.fillStyle = si.bg; ctx.fill();
+      if (si.paint) { ctx.save(); ctx.clip(); ctx.translate(x, rowY); si.paint(ctx, pw, ph); ctx.restore(); roundRect(x, rowY, pw, ph, pw * 0.14); }
       ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(128,128,128,.6)'; ctx.stroke();
       ctx.fillStyle = si.light ? 'rgba(0,0,0,.8)' : 'rgba(255,255,255,.85)';
       ctx.font = '700 ' + Math.round(pw * 0.32) + 'px system-ui,sans-serif';

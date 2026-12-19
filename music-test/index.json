@@ -3,17 +3,17 @@
  "songs": [
   {
    "id": "test1",
-   "name": "テスト曲1(仮)",
+   "name": "A",
    "file": "test1.json"
   },
   {
    "id": "test2",
-   "name": "テスト曲2(仮)",
+   "name": "B",
    "file": "test2.json"
   },
   {
    "id": "test3",
-   "name": "テスト曲3(仮)",
+   "name": "C",
    "file": "test3.json"
   }
  ]

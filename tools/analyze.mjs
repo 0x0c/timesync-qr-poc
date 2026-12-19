@@ -4,11 +4,12 @@
  *   拍   : 10ms ごとのスペクトルの立ち上がり(オンセット)の強さ → 自己相関でテンポ → 動的計画法で拍の位置(Ellis 2007 の拍追跡)
  *   小節頭: 4拍ごとの位相のうち、低音(キック)の立ち上がりがいちばん強いもの(4/4 拍子を仮定)
  *   盛り上がり: 100ms ごとの音の大きさ(dB)を1秒でならし、曲の中の 5〜95% を 0〜1 に
- *   区切り: 小節ごとの音色(帯ごとの強さ)と大きさを並べ、前後4小節の違いが大きい所(最短4小節)。音色が似た区間は同じ記号(サビの繰り返しなど)
+ *   区切り: 小節ごとの音名(クロマ)・音色・大きさから、曲の構成(イントロ・Aメロ・Bメロ・サビ・間奏・Cメロ・アウトロ)を推定する(tools/structure.mjs)
  * 実際の曲で確かめていない部分(拍子が4/4でない、テンポが揺れるなど)は間違えることがあります。 */
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const M = require('../js/musiccue.js');
+import { structure } from './structure.mjs';
 
 const HOP_MS = 10;
 
@@ -18,13 +19,18 @@ function stft(x, rate) {
   for (let b = 0; b <= nb; b++) edges.push(Math.max(1, Math.round(lo * Math.pow(hi / lo, b / nb) * n / rate)));
   for (let b = 1; b <= nb; b++) if (edges[b] <= edges[b - 1]) edges[b] = edges[b - 1] + 1;
   const win = new Float64Array(n); for (let i = 0; i < n; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n);
+  // 音名(クロマ 12): 80〜5000Hz の FFT の各ビンを最も近い音名へ
+  const pc = new Int8Array(n / 2).fill(-1);
+  for (let k = 1; k < n / 2; k++) { const f = k * rate / n; if (f >= 80 && f <= 5000) pc[k] = ((Math.round(12 * Math.log2(f / 440)) % 12) + 12 + 9) % 12; }
   const re = new Float64Array(n), im = new Float64Array(n), frames = [];
   for (let s = 0; s + n <= x.length; s += hop) {
     for (let i = 0; i < n; i++) { re[i] = x[s + i] * win[i]; im[i] = 0; }
     M.fft(re, im);
     const L = new Float32Array(nb);
     for (let b = 0; b < nb; b++) { let e = 0; for (let k = edges[b]; k < edges[b + 1]; k++) e += re[k] * re[k] + im[k] * im[k]; L[b] = Math.log10(e / (edges[b + 1] - edges[b]) + 1e-9); }
-    frames.push({ L, t: (s + n / 2) / rate * 1000 });   // 窓の中央の時刻
+    const C = new Float32Array(12);
+    for (let k = 1; k < n / 2; k++) if (pc[k] >= 0) C[pc[k]] += Math.sqrt(re[k] * re[k] + im[k] * im[k]);
+    frames.push({ L, C, t: (s + n / 2) / rate * 1000 });   // 窓の中央の時刻
   }
   const lowBands = edges.findIndex((e) => e * rate / n > 150);
   return { frames, nb, lowBands: Math.max(1, lowBands) };
@@ -107,46 +113,19 @@ export function analyze(x, rate, opts = {}) {
   const dbs = centered(db, 10), lo = pct(dbs, 0.05), hi = pct(dbs, 0.95);
   const energy = Array.from(dbs, (v) => Math.round(100 * Math.min(1, Math.max(0, (v - lo) / (hi - lo || 1)))));
 
-  // 区切り: 小節ごとの特徴
+  // 区切り: 小節ごとの特徴(音名・音色・大きさ)→ 曲の構成(js なし。tools/structure.mjs)
   const fr = (ms) => Math.min(N - 1, Math.max(0, Math.round((ms - frames[0].t) / HOP_MS)));
-  const barStart = bars.map((k) => beats[k]), barFeat = [];
+  const barStart = bars.map((k) => beats[k]);
   const durMs = Math.round(y.length / rate * 1000);
+  const barChroma = [], barTimbre = [], barEnergy = [];
   for (let j = 0; j < barStart.length; j++) {
-    const a = fr(barStart[j]), b = fr(j + 1 < barStart.length ? barStart[j + 1] : durMs), f = new Float64Array(nb + 1);
-    for (let i = a; i < Math.max(a + 1, b); i++) for (let k = 0; k < nb; k++) f[k] += frames[i].L[k] / Math.max(1, b - a);
+    const a = fr(barStart[j]), b = fr(j + 1 < barStart.length ? barStart[j + 1] : durMs), c = new Float64Array(12), f = new Float64Array(nb);
+    for (let i = a; i < Math.max(a + 1, b); i++) { for (let k = 0; k < 12; k++) c[k] += frames[i].C[k]; for (let k = 0; k < nb; k++) f[k] += frames[i].L[k] / Math.max(1, b - a); }
     const ea = Math.floor(barStart[j] / 100), eb = Math.max(ea + 1, Math.floor((j + 1 < barStart.length ? barStart[j + 1] : durMs) / 100));
-    let e = 0; for (let i = ea; i < eb && i < energy.length; i++) e += energy[i] / 100 / (eb - ea);
-    f[nb] = e * 8;   // 大きさは重めに
-    barFeat.push(f);
+    let e = 0; for (let i = ea; i < eb && i < energy.length; i++) e += energy[i] / (eb - ea);
+    barChroma.push(c); barTimbre.push(f); barEnergy.push(e);
   }
-  // 次元ごとに標準化
-  const D = nb + 1;
-  for (let k = 0; k < D; k++) {
-    let m = 0, s = 0; barFeat.forEach((f) => { m += f[k]; }); m /= barFeat.length || 1;
-    barFeat.forEach((f) => { s += (f[k] - m) ** 2; }); s = Math.sqrt(s / (barFeat.length || 1)) || 1;
-    barFeat.forEach((f) => { f[k] = (f[k] - m) / s * (k === nb ? 3 : 1); });
-  }
-  const dist = (a, b) => { let s = 0; for (let k = 0; k < D; k++) s += (a[k] - b[k]) ** 2; return Math.sqrt(s / D); };
-  const mean = (a, b) => { const f = new Float64Array(D); for (let j = a; j < b; j++) for (let k = 0; k < D; k++) f[k] += barFeat[j][k] / (b - a); return f; };
-  const W = 4, nov = barFeat.map((_, j) => (j < 2 || j > barFeat.length - 2 ? 0 : dist(mean(Math.max(0, j - W), j), mean(j, Math.min(barFeat.length, j + W)))));
-  const nm = nov.reduce((a, v) => a + v, 0) / (nov.length || 1), ns = Math.sqrt(nov.reduce((a, v) => a + (v - nm) ** 2, 0) / (nov.length || 1));
-  const cuts = [0];
-  const cand = nov.map((v, j) => ({ v, j })).filter(({ v, j }) => v > nm + 0.5 * ns && v >= Math.max(...nov.slice(Math.max(0, j - 2), j + 3))).sort((a, b) => b.v - a.v);
-  for (const c of cand) if (cuts.every((k) => Math.abs(k - c.j) >= 4) && c.j >= 2 && barFeat.length - c.j >= 2) cuts.push(c.j);
-  cuts.sort((a, b) => a - b);
-  const HUES = [210, 330, 45, 160, 275, 15, 95, 190];
-  const groups = [];   // { f, label }
-  const sections = cuts.map((a, i) => {
-    const b = i + 1 < cuts.length ? cuts[i + 1] : barFeat.length, f = mean(a, b);
-    let g = groups.find((G) => dist(G.f, f) < 0.6);
-    if (!g) { g = { f, label: String.fromCharCode(65 + groups.length) }; groups.push(g); }
-    const at = i === 0 ? 0 : barStart[a], end = b < barStart.length ? barStart[b] : durMs;
-    let e = 0; const ea = Math.floor(at / 100), eb = Math.max(ea + 1, Math.floor(end / 100)); for (let k = ea; k < eb && k < energy.length; k++) e += energy[k] / (eb - ea);
-    return { at, end, bars: b - a, label: g.label, hue: HUES[(g.label.charCodeAt(0) - 65) % HUES.length], energy: Math.round(e) };
-  });
-  // 段階: 曲の中での相対(区間の大きさの順位)と絶対の両方で 0(静か)/1/2(盛り上がり)
-  const es = sections.map((s) => s.energy), emax = Math.max(...es), emin = Math.min(...es);
-  sections.forEach((s) => { const r = (s.energy - emin) / (emax - emin || 1); s.level = s.energy >= 70 && r > 0.6 ? 2 : s.energy >= 35 && r > 0.25 ? 1 : 0; });
+  const sections = structure({ barStart, barChroma, barTimbre, barEnergy, durMs });
 
   return { v: 1, durMs, bpm: Math.round(bpm * 10) / 10, beats, bars: bars.map((k) => beats[k]), energy: { hopMs: 100, v: energy }, sections, onsetSec: +(onset / rate).toFixed(3) };
 }

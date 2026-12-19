@@ -186,16 +186,20 @@
     const BANDS = P.cfg.bands;
     const ring = new Float32Array(M * BANDS), times = new Float64Array(M);
     const sum = new Float64Array(BANDS), sq = new Float64Array(BANDS);
-    let head = 0, count = 0, last = 0;
+    let head = 0, count = 0, last = 0, nFrame = 0;
+    const stride = (opts && opts.stride) || 1;   // 何刻みごとに相関を取るか(曲の途中の指紋は 2。山の位置は放物線補間で求める)
     const hist = [];     // 直近の { s, t }(山の判定と放物線補間用)
     let peak = null, quietUntil = -1e12;
-    function onFrame(v, tMs) {
+    // on === false のときは特徴をためるだけで相関を取らない(曲の途中の指紋は、ショーが始まっていないときだけ照合する)
+    function onFrame(v, tMs, on) {
       // 一番古い刻みを差し替える(帯ごとの和と二乗和を更新)
       const o = head * BANDS;
       if (count === M) for (let b = 0; b < BANDS; b++) { sum[b] -= ring[o + b]; sq[b] -= ring[o + b] * ring[o + b]; }
       for (let b = 0; b < BANDS; b++) { ring[o + b] = v[b]; sum[b] += v[b]; sq[b] += v[b] * v[b]; }
       times[head] = tMs; head = (head + 1) % M; if (count < M) count++;
       if (count < M) return null;
+      if (on === false) { if (hist.length) { hist.length = 0; peak = null; } last = 0; return null; }
+      if (++nFrame % stride) return null;
       // 相関: T は帯ごとに平均0なので、Σ T・L は L の帯平均を引かなくても同じ。分母は L の帯平均を引いた大きさ
       let dot = 0, nn = 0;
       for (let t = 0; t < M; t++) {
@@ -218,7 +222,7 @@
             const a = hist[k - 1].s, b = hist[k].s, c = hist[k + 1].s, den = a - 2 * b + c;
             if (den < 0) t += Math.max(-0.5, Math.min(0.5, 0.5 * (a - c) / den)) * (hist[k + 1].t - hist[k].t);
           }
-          const out = { onsetMs: t - P.anchorMs, score: peak.s };   // 指紋の区間が曲の途中からなら、そのぶん戻した時刻 = 曲の鳴り始め
+          const out = { onsetMs: t - P.anchorMs, score: peak.s, anchorMs: P.anchorMs };   // 指紋の区間が曲の途中からなら、そのぶん戻した時刻 = 曲の鳴り始め
           peak = null; quietUntil = t + P.sec * 1000;   // 同じ所を二重に数えない
           return out;
         }
@@ -244,16 +248,28 @@
   /* 照合(複数曲): 特徴は1回だけ計算し、曲ごとに相関を取る。push → { index(何曲目か), onsetMs, score } または null
    * 同じときに2曲が見つかったら一致の高い方。score() は曲ごとの直近の相関の配列。曲どうしの特徴の設定は同じであること */
   function multiMatcher(tpls, rate, opts) {
-    const cs = tpls.map((t) => correlator(t, opts)), fx = extractor(rate, cs[0].P.cfg);
+    // 曲ごとの冒頭の指紋と、曲の途中の指紋(tpl.extra。ショーが始まっていないときだけ照合: setExtra(true))
+    const cs = [], xs = [];
+    tpls.forEach((t, i) => {
+      cs.push(correlator(t, opts));
+      (t.extra || []).forEach((e) => xs.push({ i, c: correlator(Object.assign({}, t, { data: e.data, anchorMs: e.anchorMs, th: e.th, extra: undefined }), Object.assign({}, opts, { stride: 2 })) }));
+    });
+    const fx = extractor(rate, cs[0].P.cfg);
     const key = JSON.stringify(cs[0].P.cfg);
     cs.forEach((c) => { if (JSON.stringify(c.P.cfg) !== key) throw new Error('曲ごとに指紋の設定が違います(作り直してください)'); });
+    let extraOn = false;
     return {
       push(x, tEndMs) {
         let found = null;
-        fx.push(x, tEndMs, (v, t) => cs.forEach((c, i) => { const r = c.onFrame(v, t); if (r && (!found || r.score > found.score)) found = { index: i, onsetMs: r.onsetMs, score: r.score }; }));
+        fx.push(x, tEndMs, (v, t) => {
+          cs.forEach((c, i) => { const r = c.onFrame(v, t); if (r && (!found || r.score > found.score)) found = { index: i, onsetMs: r.onsetMs, score: r.score }; });
+          xs.forEach((e) => { const r = e.c.onFrame(v, t, extraOn); if (r && (!found || r.score > found.score)) found = { index: e.i, onsetMs: r.onsetMs, score: r.score, mid: true, anchorMs: r.anchorMs }; });
+        });
         return found;
       },
-      score: () => cs.map((c) => c.score())
+      setExtra(on) { extraOn = !!on; },
+      extras: () => xs.length,
+      score: () => cs.map((c, i) => Math.max(c.score(), ...xs.filter((e) => e.i === i).map((e) => e.c.score())))
     };
   }
 
