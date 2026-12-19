@@ -22,6 +22,10 @@
   .hint{opacity:.6;font-size:12px}
   #fxBtns{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
   #fxBtns button{padding:5px 2px;font-size:12px}
+  #gridBox{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;background:#121a33;border-radius:8px;padding:8px 10px}
+  #gridBox label{display:flex;gap:6px;align-items:center}
+  #gridBox .grp{display:flex;gap:4px}
+  #gridBox .hint{flex-basis:100%}
   #cueOpts[hidden]{display:none!important}
 </style></head><body>
 <div class="bar">
@@ -40,6 +44,18 @@
   <div id="left">
     <video id="v" controls playsinline></video>
     <div id="now"></div>
+    <div id="gridBox">
+      <b>拍の区切り</b>
+      <label>テンポ <select id="gMode"><option value="auto">解析した拍</option><option value="const">一定</option></select></label>
+      <label>BPM <input type="number" id="gBpm" step="0.1" min="40" max="260"></label>
+      <label>1拍目 <span><input type="number" id="gFirst" step="1" style="width:6em"> ms</span></label>
+      <span class="grp"><button id="gHere" title="再生位置を拍の頭にする(テンポ一定のとき)">再生位置を拍の頭に</button><button id="gTap" title="拍に合わせて4回以上押すと BPM を求める">タップ(T)</button></span>
+      <span class="grp"><button data-g="-10">−10ms</button><button data-g="10">+10ms</button></span>
+      <label>拍子 <select id="gMeter"><option value="4">4拍子</option><option value="3">3拍子</option><option value="2">2拍子</option><option value="6">6拍子</option></select></label>
+      <span class="grp"><button id="gPrev">◀ 小節頭</button><button id="gNext">小節頭 ▶</button></span>
+      <button id="gReset">解析した拍に戻す</button>
+      <span class="hint">拍の区切りは保存する JSON に入り、スマホの演出の拍(パルスや点滅の速さ)にも使われます。小節頭は1拍ずつずらせます。</span>
+    </div>
     <div class="hint">Space または K: 再生/停止(数を打つ欄の中以外ならどこでも) ・ ←→: 1拍 (Shift: 1小節) ・ A: 再生位置にキューを追加(右の演出ボタンをタイムラインへドラッグしても追加) ・ Esc/関係ない所をクリック: 選択を外す ・ Delete: 選んだキューを消す ・ 1〜9,0: 選んだキューの演出 ・ C/V: コピー/再生位置に貼り付け ・ Z: 元に戻す ・ T: タップでテンポ ・ タイムライン: クリックで移動、キューをクリックで選ぶ、キューの中をドラッグで動かす、左端・右端をドラッグで伸び縮み(前後のキューとは重ならない。すき間は消灯)、ホイールで拡大、Shift+ホイールで横移動</div>
   </div>
   <canvas id="phone"></canvas>
@@ -57,17 +73,6 @@
     <div style="display:flex;gap:4px"><button id="prevBeat">◀ 1拍</button><button id="nextBeat">1拍 ▶</button><button id="del">消す</button></div>
     <div class="hint">色1・色2の使い方: 一色=色1 / フェード=色1→色2 / パルス・点滅・呼吸=色1 と 色2(背景) / 輪・縞・上下・ワイプ=色1 の模様と 色2 の背景</div>
     </div>
-    <hr style="border-color:#2b3558;width:100%">
-    <b>拍の区切り</b>
-    <label>テンポ <select id="gMode"><option value="auto">解析した拍</option><option value="const">一定</option></select></label>
-    <label>BPM <input type="number" id="gBpm" step="0.1" min="40" max="260"></label>
-    <label>1拍目 <span><input type="number" id="gFirst" step="1" style="width:6em"> ms</span></label>
-    <div style="display:flex;gap:4px;flex-wrap:wrap"><button id="gHere" title="再生位置を拍の頭にする(テンポ一定のとき)">再生位置を拍の頭に</button><button id="gTap" title="拍に合わせて4回以上押すと BPM を求める">タップ(T)</button></div>
-    <div style="display:flex;gap:4px"><button data-g="-10">−10ms</button><button data-g="10">+10ms</button></div>
-    <label>拍子 <select id="gMeter"><option value="4">4拍子</option><option value="3">3拍子</option><option value="2">2拍子</option><option value="6">6拍子</option></select></label>
-    <div style="display:flex;gap:4px"><button id="gPrev">◀ 小節頭</button><button id="gNext">小節頭 ▶</button></div>
-    <button id="gReset">解析した拍に戻す</button>
-    <div class="hint">拍の区切りは保存する JSON に入り、スマホの演出の拍(パルスや点滅の速さ)にも使われます。小節頭は1拍ずつずらせます。</div>
     <hr style="border-color:#2b3558;width:100%">
     <b>全体</b>
     <div id="stat" class="hint"></div>
