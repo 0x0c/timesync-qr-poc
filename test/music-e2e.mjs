@@ -159,6 +159,27 @@ for (const [label, act] of [['AudioContext を止める', () => SPPhoneGo.rx().c
   console.log('見張り(' + label + '): 途中', mid ? '止まっている' : '動いている', '→', st.s && st.s.silentMs < 1000 && !st.s.ended ? '復帰' : '復帰しない', '/', st.info, '/ 表示', st.hud);
   if (!st.s || st.s.silentMs > 1000 || st.s.ended) fail('マイクが止まったまま(' + label + ')');
 }
+// 曲の途中から: ショーが始まっていないとき、曲の途中(15秒目から)を聞かせても、曲の途中の指紋でその曲と鳴り始めが分かる
+await p.evaluate(() => document.querySelector('#demoCtl button[data-d=abort]') && SPDemo.abortShow());
+await pg.waitForTimeout(500);
+const nh = await p.evaluate(() => SPPhoneMusic.hits().length);
+const info0 = await p.evaluate(() => ({ test: SPPhoneMusic.songs()[0].test, id: SPPhoneMusic.songs()[0].id, extras: (SPPhoneMusic.songs()[0].tpl.extra || []).length }));
+const from = 15;
+const full = await m.evaluate(({ test, from }) => {
+  const rate = 22050, x = SPMusic.testTrack(rate, test), on = SPMusic.onsetIndex(x, rate) / rate * 1000;
+  SPMusic.tap(x.subarray(Math.round(from * rate)), rate, 0.3);
+  return on;
+}, { test: info0.test, from });
+let TM = 0;
+for (let i = 0; i < 250 && !TM; i++) { await pg.waitForTimeout(100); TM = await p.evaluate(() => SPPhone.startMs()); }
+const hm = (await p.evaluate(() => SPPhoneMusic.hits())).slice(nh), fedM = (await pg.evaluate(() => musicHeard)).slice(-1)[0];
+const expect = fedM - (from * 1000 - full);   // 流し込んだ所(曲の15秒目)から戻した、曲の鳴り始め(phone の時計)
+console.log('曲の途中(' + from + '秒目)から: 曲の途中の指紋', info0.extras, '個 / phone T =', TM, '/ 曲', await p.evaluate(() => SPPhoneMusic.lastSong()), '(期待', info0.id + ')/', await pInfo(),
+  '/ 鳴り始めの誤差', hm[0] ? (hm[0].onsetMs - expect).toFixed(1) + ' ms' : '-');
+if (!TM || await p.evaluate(() => SPPhoneMusic.lastSong()) !== info0.id) fail('曲の途中から聞いても始まらない');
+else if (!hm[0] || Math.abs(hm[0].onsetMs - expect) > 60) fail('曲の途中から: 鳴り始めの誤差が 60ms を超えた');
+await pg.evaluate(() => stopMusic());
+
 console.log('聞き分けの誤差(ms):', diffs.map((x) => x.toFixed(1)).join(' '));
 if (diffs.some((x) => Math.abs(x) > 60)) fail('聞き分けの誤差が 60ms を超えた');
 if (errs.length) fail('ページのエラー: ' + errs.join(' / '));

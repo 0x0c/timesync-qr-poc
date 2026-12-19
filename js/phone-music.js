@@ -34,13 +34,16 @@
     if (window.SPDemo) SPDemo.reset();   // ショー画面をタップで閉じていても、新しい T では自動で開く
     found++; lastT = at; lastSong = song.id;
     const late = (api.showNow() - at) / 1000;
-    info((during ? '曲が変わりました。' : '') + song.name + 'を検出(一致 ' + r.score.toFixed(2) + '): ' + SP.tc(at) + ' に開始' + (late > 0 ? '(' + late.toFixed(1) + ' 秒前。途中から合流)' : '(あと ' + (-late).toFixed(1) + ' 秒)'));
+    info((during ? '曲が変わりました。' : '') + song.name + (r.mid ? 'の途中(' + Math.round((api.showNow() - heard) / 1000) + ' 秒あたり)' : '') + 'を検出(一致 ' + r.score.toFixed(2) + '): ' + SP.tc(at) + ' に開始' + (late > 0 ? '(' + late.toFixed(1) + ' 秒前。途中から合流)' : '(あと ' + (-late).toFixed(1) + ' 秒)'));
   }
 
   // マイクの音(js/phone-go.js から)。tEnd は performance.now の基準
   function feed(x, tEnd, rate) {
     if (!songs || !on()) return;
     if (!det || detRate !== rate) { det = SPMusic.multiMatcher(songs.map((s) => s.tpl), rate); detRate = rate; }
+    // 曲の途中の指紋は、同期済みでショーが始まっていないときだけ照合する(曲の途中から聞いても、そこから始める)
+    const api = window.SPPhone;
+    if (det.setExtra) det.setExtra(!!(api && api.showNow() != null && !api.startMs()));
     const r = det.push(x, tEnd);
     lastScore = det.score();
     const now = performance.now();

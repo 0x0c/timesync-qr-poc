@@ -11,6 +11,9 @@
  *   --sec     指紋にする長さ(秒。既定3。長いほど取り違えにくいが、開始が分かるのがその分遅れる。2秒以下はシミュレーションで見逃しが多い)
  *   --offset  曲の鳴り始め(先頭の無音のあと)から、ショー開始 T までのミリ秒(既定0 = 曲の頭が T)
  *   --th      一致とみなす相関。既定は曲ごとに自動(ほかの曲との一致の最大 + 0.12、同じ曲のほかの所 + 0.05、0.4 のうち大きい方。上限 0.62)
+ *   --every   曲の途中の指紋の間隔(秒。既定8。0 で作らない)。ショーが始まっていないときは、曲の途中から聞いても、どこを流れているかが分かって途中から始まる。
+ *             同じ曲のほかの所(サビの繰り返しなど)やほかの曲と似ている区間は使わない
+ *   --ids     曲の id(カンマ区切り。既定 song1, song2, …)
  * 指紋も演出データも特徴量だけで、音そのものは入りません(元の音には戻せない)。
  * 作ったあと、それぞれの指紋で全曲を照合して「冒頭以外で冒頭に似ている箇所」と「ほかの曲との取り違え」を表示します。 */
 import { createRequire } from 'module';
@@ -80,7 +83,8 @@ if (opt.test) {
   }
   if (opt.wav) console.log('テスト曲を書き出しました: ' + opt.wav + '/test1〜3.wav');
 } else if (files.length) {
-  files.forEach((f, i) => { const { x, rate } = load(f); songs.push({ id: 'song' + (i + 1), name: names[i] || path.basename(f).replace(/\.[^.]+$/, ''), x, rate }); });
+  const ids = opt.ids ? String(opt.ids).split(',').map((s) => s.trim()) : [];
+  files.forEach((f, i) => { const { x, rate } = load(f); songs.push({ id: ids[i] || 'song' + (i + 1), name: names[i] || path.basename(f).replace(/\.[^.]+$/, ''), x, rate }); });
 } else {
   console.log('使い方: node tools/music-build.mjs a.mp3 b.mp3 … [--names "名前1,名前2"] [--sec 3] [--offset 0] [--th 0.62]  /  node tools/music-build.mjs --test');
   process.exit(1);
@@ -169,6 +173,64 @@ for (const s of songs) {
   s.tpl = M.buildTemplate(s.x, s.rate, { sec, offsetMs, name: s.name, synthetic: !!s.test, onset: s.onset, anchor: Math.max(s.onset, anchor) });
   s.tplNote = '指紋: 鳴り始めから ' + (s.tpl.anchorMs / 1000).toFixed(1) + '〜' + (s.tpl.anchorMs / 1000 + sec).toFixed(1) + ' 秒(候補 ' + cands.length + ' のうち、ほかの所との一致が最小 ' + best.worst.toFixed(2) + '・' + best.where + ')。開始が分かるのは鳴り始めの約 ' + (s.tpl.anchorMs / 1000 + sec + 0.3).toFixed(1) + ' 秒後';
 }
+/* 曲の途中の指紋: 1秒おきの候補を、粗くした特徴(4刻み×2帯をまとめる)で「同じ曲のほかの所・ほかの曲」との相関の最大を求め、
+ * 小さい(= 取り違えにくい)ものから、互いに every 秒以上離して選ぶ。似た所の多い区間(サビの繰り返しなど)は選ばれない */
+const every = opt.every != null ? +opt.every : 8;
+function pooled(f) {
+  const PT = 4, PB = 2, n = Math.floor(f.n / PT), b2 = B / PB, P = new Float32Array(n * b2);
+  for (let i = 0; i < n; i++) for (let b = 0; b < b2; b++) { let v = 0; for (let t = 0; t < PT; t++) for (let k = 0; k < PB; k++) v += f.F[((i * PT + t) * B) + b * PB + k]; P[i * b2 + b] = v / (PT * PB); }
+  const S = new Float64Array((n + 1) * b2), Q = new Float64Array((n + 1) * b2);
+  for (let i = 0; i < n; i++) for (let b = 0; b < b2; b++) { const v = P[i * b2 + b]; S[(i + 1) * b2 + b] = S[i * b2 + b] + v; Q[(i + 1) * b2 + b] = Q[i * b2 + b] + v * v; }
+  return { P, S, Q, n, B: b2, M: Math.round(MF / PT), PT };
+}
+function pTpl(g, c) {
+  const M = g.M, b2 = g.B, T = new Float32Array(M * b2); let nn = 0;
+  for (let b = 0; b < b2; b++) { const m = (g.S[(c + M) * b2 + b] - g.S[c * b2 + b]) / M; for (let t = 0; t < M; t++) { const v = g.P[(c + t) * b2 + b] - m; T[t * b2 + b] = v; nn += v * v; } }
+  const k = 1 / Math.sqrt(nn || 1); for (let i = 0; i < T.length; i++) T[i] *= k;
+  return { T, power: nn / (M * b2) };
+}
+function pCorr(g, T, L) {
+  const M = g.M, b2 = g.B; let dot = 0, nn = 0;
+  for (let t = 0; t < M; t++) { const o = (L + t) * b2, tt = t * b2; for (let b = 0; b < b2; b++) dot += T[tt + b] * g.P[o + b]; }
+  for (let b = 0; b < b2; b++) { const sm = g.S[(L + M) * b2 + b] - g.S[L * b2 + b], sq = g.Q[(L + M) * b2 + b] - g.Q[L * b2 + b]; nn += sq - sm * sm / M; }
+  return nn > 1e-9 ? dot / Math.sqrt(nn) : 0;
+}
+if (every > 0) {
+  const t0 = Date.now();
+  songs.forEach((s) => { s.pool = pooled(s.feat); });
+  for (const s of songs) {
+    const g = s.pool, f = s.feat, hop = M.HOP_MS * g.PT;
+    const main0 = (s.tpl.onsetSec * 1000 + s.tpl.anchorMs - f.t0) / hop;   // 冒頭の指紋の位置(粗い刻み)
+    const c0 = Math.ceil(main0 + MF / g.PT + 1000 / hop), c1 = g.n - g.M - 1, cands = [];
+    for (let c = c0; c <= c1; c += Math.round(1000 / hop)) { const q = pTpl(g, c); cands.push({ c, ...q }); }
+    if (!cands.length) continue;
+    const pmed = cands.map((q) => q.power).sort((a, b) => a - b)[Math.floor(cands.length / 2)];
+    for (const q of cands) {
+      q.self = 0; q.other = 0;
+      if (q.power < pmed * 0.3) { q.self = 1; continue; }
+      for (const o of songs) for (let L = 0; L + o.pool.M < o.pool.n; L += 2) {
+        if (o === s && Math.abs(L - q.c) < Math.round(1500 / hop)) continue;
+        const r = pCorr(o.pool, q.T, L);
+        if (o === s) { if (r > q.self) q.self = r; } else if (r > q.other) q.other = r;
+      }
+    }
+    const pick = [];
+    for (const q of cands.slice().sort((a, b) => Math.max(a.self, a.other) - Math.max(b.self, b.other))) {
+      if (Math.max(q.self, q.other) > 0.55) break;   // これより似ている所がある区間は使わない
+      if (pick.some((p) => Math.abs(p.c - q.c) * hop < every * 1000)) continue;
+      pick.push(q);
+    }
+    pick.sort((a, b) => a.c - b.c);
+    s.tpl.extra = pick.map((q) => {
+      const at = Math.round((f.t0 + q.c * hop) / 1000 * s.rate);
+      const t = M.buildTemplate(s.x, s.rate, { sec, offsetMs, onset: s.onset, anchor: at, cfg: s.tpl.cfg });
+      return { anchorMs: t.anchorMs, data: t.data, th: +Math.min(M.TH, Math.max(0.45, q.self + 0.08, q.other + 0.12)).toFixed(2) };
+    });
+    console.log('■ ' + s.id + ': 曲の途中の指紋 ' + s.tpl.extra.length + ' 個(候補 ' + cands.length + '): ' + s.tpl.extra.map((e) => (e.anchorMs / 1000).toFixed(0) + 's(' + e.th + ')').join(' '));
+  }
+  console.log('  (' + ((Date.now() - t0) / 1000).toFixed(0) + ' 秒)');
+}
+
 for (const s of songs) {
   // 閾値: 曲ごとに決める。似ている所が少ない曲ほど下げて、ざわめきの中でも見つけやすくする
   //   ほかの曲との一致の最大 + 0.12、同じ曲のほかの所との一致の最大 + 0.05、0.4 の大きい方(上限は既定の TH)。--th で全曲同じ値にできる

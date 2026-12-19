@@ -128,9 +128,10 @@
     try {
       mic = await SPGo.listen(null, null, (x, tEnd, rate) => {
         if (!det) det = SPMusic.multiMatcher(songs.map((s) => s.tpl), rate);
+        det.setExtra(!startMs);   // 曲の途中の指紋は、ショーが始まっていないときだけ
         const r = det.push(x, tEnd);
         $('musicScore').value = Math.max(0, ...det.score());
-        if (r && t0 !== null && music()) setMusicStart(r.onsetMs - t0, songs[r.index].name + 'の冒頭を検出しました(一致 ' + r.score.toFixed(2) + ')', r.index);
+        if (r && t0 !== null && music()) setMusicStart(r.onsetMs - t0, songs[r.index].name + (r.mid ? 'を曲の途中で' : 'の冒頭を') + '検出しました(一致 ' + r.score.toFixed(2) + ')', r.index);
       });
       $('musicMic').textContent = 'マイクを止める'; minfo('曲を聞いています(' + (mic.rate / 1000).toFixed(1) + ' kHz)');
     } catch (e) { mic = null; minfo('マイクを使えません: ' + (e.message || e)); }
