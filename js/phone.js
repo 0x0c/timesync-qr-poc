@@ -10,6 +10,9 @@
   let decoded = 0, tried = 0, decodeMsSum = 0, rvfcSupported = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
   let sync = null;      // { offset, halfWidth, startMs, loop, hop, total }
   let wakeLock = null, camInfo = '';
+  // 解析時間の内訳(直近 PERF_N フレーム)。ログと SPPhone.perf() で見る
+  const PERF_N = 60, perfHist = [];
+  let pf = {}, camFrames = 0, firstSyncMs = null;
 
   const log = (s) => { $('log').textContent = s; };
   const status = (s) => { $('status').textContent = s; };
@@ -151,7 +154,7 @@
 
   async function begin() {
     $('start').hidden = true; $('again').hidden = true; $('relayBox').hidden = true; window.SPRelay && SPRelay.stop(); sync = null; flash.style.display = 'none'; $('clock').hidden = true; $('vbox').hidden = false; $('zoomRow').hidden = false; $('demoBox').hidden = true; window.SPDemo && SPDemo.reset();
-    est = new SP.OffsetEstimator(); decoded = tried = decodeMsSum = 0; lastPayload = null; good = -1; probe = 0; alt = false; track = null; kind = ''; stripReads = 0;
+    est = new SP.OffsetEstimator(); decoded = tried = decodeMsSum = camFrames = 0; perfHist.length = 0; firstSyncMs = null; lastPayload = null; good = -1; probe = 0; alt = false; track = null; kind = ''; stripReads = 0;
     if ($('decoder').value === 'zxing') { status('読み取りの準備中…'); await initZX(); }
     try { await startCamera(); } catch (e) { status('カメラを起動できません'); log(String(e) + '\n(HTTPS または localhost で開いているか確認)'); $('start').hidden = false; return; }
     try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* 未対応は無視 */ }
@@ -162,6 +165,7 @@
 
   function onFrame(now, meta) {
     if (!scanning) return;
+    camFrames++;
     // 撮影時刻: captureTime があれば最優先(カメラがフレームを撮った時刻)。無ければ表示時刻 now で代用(誤差が増える)
     const cap = meta.captureTime != null ? meta.captureTime : now;
     if (!busy) { busy = true; processFrame(cap).catch((e) => log(String(e))).finally(() => { busy = false; }); }
@@ -184,16 +188,26 @@
   // (縮小するとモジュールが潰れるため。test/angle.js の実験では、同じ画像でも等倍切り出しのほうが15〜30°ほど深い角度まで読めた)
   // 読めた場所 good があれば、読めなかったフレームは good と探す場所 probe を交互に試す
   let good = -1, probe = 0, alt = false;
-  function grab(rect) {
-    const sc = SPZoom.scaleOf(rect.sw);
+  function grab(rect, scale) {
+    const sc = scale || SPZoom.scaleOf(rect.sw);
     const w = Math.round(rect.sw * sc), h = Math.round(rect.sh * sc);
     if (work.width !== w || work.height !== h) { work.width = w; work.height = h; }
+    const t0 = performance.now();
     wctx.drawImage(video, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, w, h);
-    return { img: wctx.getImageData(0, 0, w, h), sc };
+    const t1 = performance.now();
+    const img = wctx.getImageData(0, 0, w, h);
+    pf.draw = t1 - t0; pf.pix = performance.now() - t1;
+    return { img, sc };
   }
   // コードを1つ探して読む。{ text, format, corners: [左上,右上,右下,左下] }
+  // fmtHint: 直前に読めたコードの種類。分かっていれば zxing にはその1種類だけ探させる(読めなければ次は両方)
+  let fmtHint = null;
   async function locate(img) {
-    if (lib() === 'zxing') return SPZX.read(img);
+    if (lib() === 'zxing') {
+      const c = await SPZX.read(img, fmtHint ? [fmtHint] : null);
+      fmtHint = c ? c.format : null;
+      return c;
+    }
     const c = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
     if (!c) return null;
     const L = c.location;
@@ -213,6 +227,25 @@
     return { showMs: SPGray.showOf(t.a, s.k), startMs: t.a.startMs, loop: t.a.loop, hop: t.a.hop, errMs: t.a.errMs };
   }
 
+  // 固定QRの位置が分かったら、次のフレームからは「コードとカウンタ帯の周り」だけを切り出して読む。
+  // フレーム全体(1080p → 960px)を毎回取り込むと、取込(drawImage)と画素の取り出し(getImageData)が解析より重いので、
+  // 切り出しを小さくするだけで1フレームの時間が大きく減る(コードの大きさの約2.6倍四方。外れたら全体の探索に戻る)。
+  // track.corners は切り出しの座標なので、切り出しを変えるときに座標も取り直す
+  const ROI_MARGIN = 0.8, ROI_MIN_CODE = 150;
+  const RELOCATE = 8;   // 追跡中、コードを読み直すのは何フレームに1回か(帯だけ読むのは RELOCATE フレーム続けて、その次の1回はコードから読み直す)
+  function roiTrack(code, rect, sc, a, vw, vh) {
+    const vc = SPZoom.toVideo(code.corners, rect, sc);
+    const m = SPZoom.measure(vc, vw, vh);
+    const cxv = m.ux * vw, cyv = m.uy * vh, half = m.size / 2 + m.size * ROI_MARGIN;
+    const x0 = Math.max(0, Math.round(cxv - half)), y0 = Math.max(0, Math.round(cyv - half));
+    const x1 = Math.min(vw, Math.round(cxv + half)), y1 = Math.min(vh, Math.round(cyv + half));
+    const roi = { sx: x0, sy: y0, sw: x1 - x0, sh: y1 - y0 };
+    // 切り出しが元の探索範囲より大きくなるなら、元のまま(縮小して読んでいる大きな切り出しを小さくする意味がない)
+    if (roi.sw * roi.sh >= rect.sw * rect.sh) return { corners: code.corners, rect, sc, a, lastK: null, age: 0 };
+    const k = Math.min(SPZoom.UP_MAX, Math.max(1, ROI_MIN_CODE / m.size));   // 等倍で読む。コードが小さいときだけ拡大(ROI_MIN_CODE px になるまで)
+    return { corners: vc.map((q) => ({ x: (q.x - roi.sx) * k, y: (q.y - roi.sy) * k })), rect: roi, sc: k, a, lastK: null, age: 0 };
+  }
+
   async function processFrame(cap) {
     const vw = video.videoWidth, vh = video.videoHeight;
     if (!vw) return;
@@ -227,14 +260,20 @@
     if (probe === good) probe = (probe + 1) % rects.length;
     const ri = track ? -1 : (good >= 0 && !alt ? good : probe);
     const rect = track ? track.rect : rects[ri];
-    const { img, sc } = grab(rect);
+    pf = { draw: 0, pix: 0, dec: 0, strip: 0, w: 0 };
+    const { img, sc } = grab(rect, track && track.sc);
+    pf.w = img.width + 'x' + img.height;
     let p = null, found = null;
-    if (track && track.age < 4) {
+    if (track && track.age < RELOCATE) {
       track.age++;
+      const ts = performance.now();
       p = readStrip(img, track);
+      pf.strip = performance.now() - ts;
       if (!p) track = null;
     } else {
+      const td = performance.now();
       const code = await locate(img);
+      pf.dec = performance.now() - td;
       if (!code) {
         if (!track) { if (ri === probe) probe = (probe + 1) % rects.length; alt = good >= 0 && !alt; }
         track = null;
@@ -242,7 +281,13 @@
         found = SPZoom.measure(SPZoom.toVideo(code.corners, rect, sc), vw, vh);
         if (ri >= 0) { good = ri; alt = false; }
         const a = SPGray.decode(code.text);
-        if (a) { track = { corners: code.corners, rect, a, lastK: null, age: 0 }; kind = code.format === 'DataMatrix' ? '独自(Data Matrix+Grayカウンタ)' : '独自(QR+Grayカウンタ)'; p = readStrip(img, track); }
+        if (a) {
+          kind = code.format === 'DataMatrix' ? '独自(Data Matrix+Grayカウンタ)' : '独自(QR+Grayカウンタ)';
+          // 今の画像(img)では code.corners のまま読み、次のフレームからの追跡用に切り出しと座標を取り直す
+          const first = { corners: code.corners, a, lastK: track ? track.lastK : null };
+          p = readStrip(img, first);
+          track = roiTrack(code, rect, sc, a, vw, vh); track.lastK = first.lastK;
+        }
         else { track = null; p = SP.decode(code.text); if (p) kind = code.format === 'DataMatrix' ? 'Data Matrix' : 'QR'; }
       }
     }
@@ -256,12 +301,15 @@
       zs = n;
     }
     zoomUI();
-    decodeMsSum += performance.now() - t1; tried++;
+    pf.total = performance.now() - t1; pf.ok = !!p;
+    perfHist.push(pf); if (perfHist.length > PERF_N) perfHist.shift();
+    decodeMsSum += pf.total; tried++;
     if (p) { decoded++; est.add(cap, p); lastPayload = p; }
     const r = est.result();
     const el = (performance.now() - scanT0) / 1000;
     log('カメラ ' + camInfo + '\n経過 ' + el.toFixed(1) + 's / 解析 ' + tried + ' フレーム(読めた ' + decoded + ')\n' +
         '切り替え検出 ' + est.count + ' 回 / 平均デコード ' + (decodeMsSum / Math.max(1, tried)).toFixed(1) + ' ms\n' +
+        perfLine(el) + '\n' +
         '読んでいるQR: ' + srcLabel(est.hop, est.upErr) + '\n' +
         'ズーム ' + $('zoomVal').textContent + (zAuto() ? ' 自動' : '') + ' / 読んだ場所 ' + (track ? '追跡' : ri) + '\n' +
         'コード: ' + (kind || '-') + ' / 読み取り: ' + (lib() === 'zxing' ? 'zxing-wasm' : 'jsQR' + ($('decoder').value === 'zxing' ? '(zxing-wasm を読み込めなかったため)' : '')) +
@@ -277,8 +325,28 @@
     } else if (r && (est.count >= 10 || (el >= 5 && est.count >= 2))) finish(r);
   }
 
+  // 内訳の1行: 取込(drawImage)/画素(getImageData)/解析(zxing・jsQR。1回あたり)/帯(カウンタ読み)/1フレーム合計(いずれも直近60フレームの平均)
+  // と、カメラのフレームのうち何割を解析できたか(残りは解析中に来たので捨てた)
+  function perfSummary() {
+    const h = perfHist, n = h.length || 1, avg = (k) => h.reduce((a, x) => a + x[k], 0) / n;
+    const dn = h.filter((x) => x.dec > 0), sn = h.filter((x) => x.strip > 0 || (x.dec === 0 && x.total > 0));
+    return { n: h.length, draw: avg('draw'), pix: avg('pix'), total: avg('total'),
+      dec: dn.reduce((a, x) => a + x.dec, 0) / (dn.length || 1), decN: dn.length,
+      strip: sn.reduce((a, x) => a + x.strip, 0) / (sn.length || 1), stripN: sn.length,
+      // フレーム全体の所要時間(取込+画素+解析): 探して読んだフレーム / 帯だけ読んだフレーム
+      locateTotal: dn.reduce((a, x) => a + x.total, 0) / (dn.length || 1), stripTotal: sn.filter((x) => x.dec === 0).reduce((a, x) => a + x.total, 0) / (sn.filter((x) => x.dec === 0).length || 1),
+      size: h.length ? h[h.length - 1].w : '-', camFrames, tried, decoded, firstSyncMs,
+      halfWidth: est && est.result() ? est.result().halfWidth : null, switches: est ? est.count : 0 };
+  }
+  function perfLine(el) {
+    const q = perfSummary();
+    return '内訳(直近' + q.n + ') 取込 ' + q.draw.toFixed(1) + ' / 画素 ' + q.pix.toFixed(1) + ' / 解析 ' + q.dec.toFixed(1) + '(' + q.decN + '回)' +
+      ' / 帯 ' + q.strip.toFixed(1) + '(' + q.stripN + '回)/ 計 ' + q.total.toFixed(1) + ' ms ' + q.size + '\n' +
+      'カメラ ' + (camFrames / Math.max(0.1, el)).toFixed(0) + ' fps のうち解析 ' + (tried / Math.max(0.1, el)).toFixed(0) + ' fps・読めた ' + (decoded / Math.max(0.1, el)).toFixed(0) + ' fps';
+  }
+
   function finish(r) {
-    scanning = false; stopCamera();
+    scanning = false; stopCamera(); firstSyncMs = performance.now() - scanT0;
     // 段数: マスターのQRで同期したら1段目、k段目のスマホのQRで同期したら k+1 段目。
     // 誤差は段ごとに積み重なるので、自分の推定誤差に中継元の累積誤差を足したものを「累積誤差」とする
     sync = { offset: r.offset, halfWidth: r.halfWidth, startMs: est.startMs, loop: est.loop,
@@ -316,7 +384,7 @@
   // デモモード(js/demo.js)と中継QR(js/relay.js)から同期結果を読むための窓口
   // halfWidth: この端末の推定誤差 / totalErr: 中継元の誤差も足した累積誤差 / hop: 何段目か(1 = マスターから直接)
   window.SPPhone = { showNow: () => (sync ? showNow() : null), startMs: () => (sync ? sync.startMs : 0), loop: () => !!(sync && sync.loop),
-    halfWidth: () => (sync ? sync.halfWidth : 0), totalErr: () => (sync ? sync.total : 0), hop: () => (sync ? sync.hop : 0), hopLabel, keepAwake };
+    halfWidth: () => (sync ? sync.halfWidth : 0), perf: perfSummary, totalErr: () => (sync ? sync.total : 0), hop: () => (sync ? sync.hop : 0), hopLabel, keepAwake };
 
   // 同期モードと許容誤差(次回のために保存)
   const syncMode = () => $('syncMode').value;

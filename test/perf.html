@@ -1,0 +1,37 @@
+<!doctype html><html><head><meta charset="utf-8"><title>読み取り速度の計測(test/perf.mjs が使う)</title></head><body style="margin:0;background:#222">
+<!-- マスター画面のコードを 1920x1080 の「カメラ映像」に小さく斜めに描き、phone.html の getUserMedia をその映像に差し替える。
+     Pixel など 1080p のカメラで、スクリーンのコードが画面の一部に写っている状態をまねる -->
+<iframe id="m" style="width:800px;height:600px"></iframe><iframe id="p" style="width:420px;height:760px"></iframe>
+<script>
+const Q = new URLSearchParams(location.search);
+const M = Q.get('m') || 'graydm', SIZE = +(Q.get('size') || 260), SKEW = +(Q.get('skew') || 0.25), FPS = +(Q.get('fps') || 30), MOVE = +(Q.get('move') || 0);   // move: 手ぶれのまね(コードが毎秒約1.5回、±MOVE px 動く)
+const CW = +(Q.get('w') || 1920), CH = +(Q.get('h') || 1080);
+localStorage.setItem('codeType', M); localStorage.setItem('decoder', Q.get('dec') || 'zxing');
+localStorage.setItem('syncMode', 'err'); localStorage.setItem('syncErr', Q.get('err') || '1'); localStorage.setItem('zoomAuto', Q.get('zoom') || '0');
+window.go = async () => {
+  const m = document.getElementById('m'), p = document.getElementById('p');
+  const load = (f, u) => new Promise((r) => { f.onload = r; f.src = u; });
+  await load(m, '../master.html'); await load(p, '../phone.html');
+  // カメラ映像: 灰色の背景+ノイズ模様に、マスターのコード(canvas#qr)を SIZE px 幅で横に傾けて(SKEW)描く
+  const cam = document.createElement('canvas'); cam.width = CW; cam.height = CH;
+  const cx = cam.getContext('2d');
+  const bg = document.createElement('canvas'); bg.width = CW; bg.height = CH;
+  const bx = bg.getContext('2d'); bx.fillStyle = '#6e6e6e'; bx.fillRect(0, 0, CW, CH);
+  for (let i = 0; i < 4000; i++) { const g = 60 + Math.random() * 120 | 0; bx.fillStyle = `rgb(${g},${g},${g})`; bx.fillRect(Math.random() * CW, Math.random() * CH, 2 + Math.random() * 30, 2 + Math.random() * 30); }
+  const draw = () => {
+    cx.drawImage(bg, 0, 0);
+    const q = m.contentDocument.getElementById('qr');
+    if (q && q.width > 1) {
+      const h = SIZE * q.height / q.width;
+      const tm = performance.now() / 1000;
+      cx.save(); cx.translate(CW * 0.55 + MOVE * Math.sin(tm * 9.4), CH * 0.5 + MOVE * 0.6 * Math.sin(tm * 7.1)); cx.transform(1 - SKEW * 0.5, SKEW * 0.3, -SKEW * 0.15, 1, 0, 0);
+      cx.imageSmoothingEnabled = true; cx.filter = 'blur(0.6px)';
+      cx.drawImage(q, -SIZE / 2, -h / 2, SIZE, h); cx.restore();
+    }
+    requestAnimationFrame(draw);
+  };
+  draw();
+  p.contentWindow.navigator.mediaDevices.getUserMedia = async () => cam.captureStream(FPS);
+  p.contentWindow.navigator.mediaDevices.enumerateDevices = async () => [];
+};
+</script></body></html>
