@@ -45,7 +45,7 @@
   function stopCamera() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
 
   async function begin() {
-    $('start').hidden = true; $('again').hidden = true; sync = null; flash.style.display = 'none';
+    $('start').hidden = true; $('again').hidden = true; sync = null; flash.style.display = 'none'; $('clock').hidden = true; video.hidden = false; $('demoBox').hidden = true; window.SPDemo && SPDemo.stop();
     est = new SP.OffsetEstimator(); decoded = tried = decodeMsSum = 0; lastPayload = null;
     try { await startCamera(); } catch (e) { status('カメラを起動できません'); log(String(e) + '\n(HTTPS または localhost で開いているか確認)'); $('start').hidden = false; return; }
     try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* 未対応は無視 */ }
@@ -92,13 +92,15 @@
   function finish(r) {
     scanning = false; stopCamera();
     sync = { offset: r.offset, halfWidth: r.halfWidth, startMs: est.startMs };
-    $('again').hidden = false;
+    $('again').hidden = false; $('clock').hidden = false; video.hidden = true; $('demoBox').hidden = false;
     requestAnimationFrame(tick);
   }
 
   function tick(ts) {
     if (!sync) return;
     const now = showNow();
+    // 同期後のショー時刻(マスター画面の「ショー時刻」と同じ値になるはず)
+    $('clockVal').textContent = (now / 1000).toFixed(2) + ' s';
     if (!sync.startMs) { status('同期済み(±' + sync.halfWidth.toFixed(0) + 'ms)/ 曲の開始時刻は未設定'); requestAnimationFrame(tick); return; }
     const el = now - sync.startMs;
     const col = SP.colorAt(el);
@@ -112,6 +114,13 @@
     }
     requestAnimationFrame(tick);
   }
+
+  async function keepAwake() {
+    try { if (!wakeLock || wakeLock.released) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* 未対応は無視 */ }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && sync) keepAwake(); });
+  // デモモード(js/demo.js)から同期結果を読むための窓口
+  window.SPPhone = { showNow: () => (sync ? showNow() : null), halfWidth: () => (sync ? sync.halfWidth : 0), keepAwake };
 
   $('start').onclick = begin;
   $('again').onclick = begin;
