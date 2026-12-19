@@ -232,12 +232,13 @@
     if (i < 0) return { part: 'song', bg: '#000000' };
     const q = cues[i], end = q.end != null ? q.end : i + 1 < cues.length ? cues[i + 1].at : show.durMs, c1 = q.c1 || '#ffffff', c2 = q.c2 || '#000000';
     if (t >= end) return { part: 'song', bg: '#000000' };   // キューの終わり(end)から次のキューまでは消灯
-    const beat = 60000 / show.bpm, per = Math.max(20, beat * (q.rate || 1));
+    const beat = q.bpm > 0 ? 60000 / q.bpm : 60000 / show.bpm, per = Math.max(20, beat * (q.rate || 1));
     // 拍の位置: 解析した拍の時刻から(テンポの揺れに合わせる)。rate が1拍未満なら拍の間を等分
-    const bi = last(show.beats, t), b0 = bi >= 0 ? show.beats[bi] : 0, bl = bi >= 0 && bi + 1 < show.beats.length ? show.beats[bi + 1] - b0 : beat;
+    const bi = last(show.beats, t), b0 = bi >= 0 ? show.beats[bi] : 0; let bl = bi >= 0 && bi + 1 < show.beats.length ? show.beats[bi + 1] - b0 : beat;
     const r = q.rate || 1;
     let ph;   // rate 拍の周期の中の位置 0〜1
-    if (r < 1) ph = (((t - b0) / bl) % r) / r;
+    if (q.bpm > 0) { bl = 60000 / q.bpm; ph = ((t - q.at) / bl / r) % 1; }   // BPM 指定: キューの始まりから一定の間隔(曲の拍は使わない)
+    else if (r < 1) ph = (((t - b0) / bl) % r) / r;
     else { const qi = bi >= 0 ? last(show.beats, q.at) : 0, k = Math.max(0, bi - Math.max(0, qi)); ph = ((k % r) + (t - b0) / bl) / r; ph = ph - Math.floor(ph); }
     const out = (bg, light, paint) => ({ part: 'song', bg, light, paint });
     switch (q.fx) {

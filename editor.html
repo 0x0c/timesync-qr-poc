@@ -40,7 +40,7 @@
   <div id="left">
     <video id="v" controls playsinline></video>
     <div id="now"></div>
-    <div class="hint">Space: 再生/停止 ・ ←→: 1拍 (Shift: 1小節) ・ A: 再生位置にキューを追加(右の演出ボタンをタイムラインへドラッグしても追加) ・ Esc/関係ない所をクリック: 選択を外す ・ Delete: 選んだキューを消す ・ 1〜9,0: 選んだキューの演出 ・ C/V: コピー/再生位置に貼り付け ・ Z: 元に戻す ・ T: タップでテンポ ・ タイムライン: クリックで移動、キューをクリックで選ぶ、キューの中をドラッグで動かす、左端・右端をドラッグで伸び縮み(前後のキューとは重ならない。すき間は消灯)、ホイールで拡大、Shift+ホイールで横移動</div>
+    <div class="hint">Space または K: 再生/停止(数を打つ欄の中以外ならどこでも) ・ ←→: 1拍 (Shift: 1小節) ・ A: 再生位置にキューを追加(右の演出ボタンをタイムラインへドラッグしても追加) ・ Esc/関係ない所をクリック: 選択を外す ・ Delete: 選んだキューを消す ・ 1〜9,0: 選んだキューの演出 ・ C/V: コピー/再生位置に貼り付け ・ Z: 元に戻す ・ T: タップでテンポ ・ タイムライン: クリックで移動、キューをクリックで選ぶ、キューの中をドラッグで動かす、左端・右端をドラッグで伸び縮み(前後のキューとは重ならない。すき間は消灯)、ホイールで拡大、Shift+ホイールで横移動</div>
   </div>
   <canvas id="phone"></canvas>
   <div id="panel">
@@ -53,6 +53,7 @@
     <label>速さ <select id="rate">
       <option value="0.25">16分(1/4拍)</option><option value="0.5">8分(1/2拍)</option><option value="1" selected>4分(1拍)</option>
       <option value="2">2拍</option><option value="4">1小節</option><option value="8">2小節</option><option value="16">4小節</option></select></label>
+    <label>BPM で指定 <span><input type="number" id="qBpm" step="0.1" min="20" max="400" placeholder="曲の拍" style="width:6em"> <button id="qBpmOff" title="曲の拍に合わせる">曲の拍</button></span></label>
     <div style="display:flex;gap:4px"><button id="prevBeat">◀ 1拍</button><button id="nextBeat">1拍 ▶</button><button id="del">消す</button></div>
     <div class="hint">色1・色2の使い方: 一色=色1 / フェード=色1→色2 / パルス・点滅・呼吸=色1 と 色2(背景) / 輪・縞・上下・ワイプ=色1 の模様と 色2 の背景</div>
     </div>
@@ -212,6 +213,9 @@ FXK.forEach((k, i) => { const b = document.createElement('button'); b.textConten
 $('c1').oninput = () => setSel((q) => { q.c1 = $('c1').value; });
 $('c2').oninput = () => setSel((q) => { q.c2 = $('c2').value; });
 $('rate').onchange = () => setSel((q) => { q.rate = +$('rate').value; });
+// BPM 指定: 曲の拍とずれるときに。キューの始まりから一定の間隔で光る(速さはこの BPM の拍で数える)
+$('qBpm').onchange = () => setSel((q) => { const b = +$('qBpm').value; if (b >= 20 && b <= 400) q.bpm = b; else delete q.bpm; });
+$('qBpmOff').onclick = () => setSel((q) => { delete q.bpm; });
 // 1拍ずつ動かす(長さはそのまま)
 const shift = (d) => setSel((q) => { const i = cues().indexOf(q), len = endOf(i) - q.at; q.at = stepBeat(q.at, d); q.end = q.at + len; });
 $('prevBeat').onclick = () => shift(-1);
@@ -223,7 +227,7 @@ function panel() {
   $('sel').textContent = q ? (sel + 1) + '個目 ・ ' + fmt(q.at) + ' 〜 ' + fmt(endOf(sel)) + '(' + ((endOf(sel) - q.at) / (60000 / song.show.bpm)).toFixed(1) + ' 拍)' : 'キューを選ぶと色や速さを変えられます。演出ボタンをタイムラインへドラッグで追加';
   document.querySelectorAll('#fxBtns button').forEach((b) => b.classList.toggle('on', !!q && b.dataset.fx === q.fx));
   $('cueOpts').hidden = !q;
-  if (q) { $('c1').value = q.c1 || '#ffffff'; $('c2').value = q.c2 || '#000000'; $('rate').value = String(q.rate || 1); }
+  if (q) { $('c1').value = q.c1 || '#ffffff'; $('c2').value = q.c2 || '#000000'; $('rate').value = String(q.rate || 1); $('qBpm').value = q.bpm || ''; }
   $('stat').textContent = song ? 'キュー ' + cues().length + ' 個' + (cues().length ? '' : '(0 個のときは自動の演出)') + ' ・ テンポ ' + song.show.bpm + ' BPM' : '';
 }
 $('save').onclick = () => {
@@ -235,10 +239,15 @@ $('save').onclick = () => {
 };
 
 // ---------- キーボード ----------
+// 文字や数を打っている欄の中以外なら効く(ボタン・選択肢・動画にフォーカスがあっても)。Space/K は再生・停止
+const typing = (el) => el.tagName === 'INPUT' && /^(text|number|search)$/.test(el.type) || el.tagName === 'TEXTAREA';
 addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT' && e.target.type !== 'file' || e.target.tagName === 'SELECT') return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key;
-  if (k === ' ') { e.preventDefault(); v.paused ? v.play() : v.pause(); }
+  if (k === 'Escape' && typing(e.target)) { e.target.blur(); return; }
+  if (typing(e.target)) return;
+  if (k === ' ' || k === 'k' || k === 'K') { e.preventDefault(); e.stopPropagation(); if (e.repeat) return; v.paused ? v.play() : v.pause(); if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); return; }
+  if (e.target.tagName === 'SELECT' && /^Arrow/.test(k)) return;
   else if (k === 'ArrowRight' || k === 'ArrowLeft') { e.preventDefault(); seekSong(stepBeat(songT(), k === 'ArrowRight' ? 1 : -1, e.shiftKey ? 'bar' : 'beat')); }
   else if (k === 'a' || k === 'A') add(songT());
   else if (k === 't' || k === 'T') tap();
@@ -248,7 +257,9 @@ addEventListener('keydown', (e) => {
   else if (k === 'v') { if (clip) { snapshot(); const a = snap(songT()), len = clip.len || barLen() * 4, q = Object.assign({}, clip, { at: a, end: a + len }); delete q.len; cues().push(q); changed(); sel = cues().indexOf(q); panel(); } }
   else if (k === 'Escape') unselect();
   else if (k === 'z') { if (hist.length) { song.show.cues = JSON.parse(hist.pop()); sel = -1; changed(); } }
-});
+}, true);
+// 選択肢を選んだらフォーカスを外す(続けてキー操作できるように)
+document.addEventListener("change", (e) => { if (e.target.tagName === "SELECT") e.target.blur(); });
 
 // ---------- タイムライン ----------
 const X = (t, W) => (t - view.a) / (view.b - view.a) * W, T = (x, W) => view.a + x / W * (view.b - view.a);
@@ -333,7 +344,7 @@ function drawTimeline() {
     if (b < 0 || a > W) return;
     tctx.fillStyle = q.fx === 'solid' || q.fx === 'fade' ? (q.c1 || '#fff') : FXC[q.fx] || '#888'; tctx.globalAlpha = 0.85; tctx.fillRect(a, CUE_Y, Math.max(2, b - a - 1), CUE_H); tctx.globalAlpha = 1;
     tctx.fillStyle = q.c1 || '#fff'; tctx.fillRect(a, CUE_Y + CUE_H - 8, Math.max(2, (b - a) / 2), 8); tctx.fillStyle = q.c2 || '#000'; tctx.fillRect(a + (b - a) / 2, CUE_Y + CUE_H - 8, Math.max(2, (b - a) / 2 - 1), 8);
-    tctx.fillStyle = '#000'; tctx.font = '600 12px system-ui'; tctx.fillText(SPFx.FX[q.fx] + (q.rate && q.rate !== 1 ? ' ' + q.rate : ''), a + 4, CUE_Y + 18);
+    tctx.fillStyle = '#000'; tctx.font = '600 12px system-ui'; tctx.fillText(SPFx.FX[q.fx] + (q.rate && q.rate !== 1 ? ' ' + q.rate : '') + (q.bpm ? ' ' + q.bpm + 'BPM' : ''), a + 4, CUE_Y + 18);
     if (i === sel) { tctx.strokeStyle = '#fff'; tctx.lineWidth = 2; tctx.strokeRect(a + 1, CUE_Y - 2, Math.max(2, b - a - 2), CUE_H + 4); tctx.lineWidth = 1; }
     tctx.fillStyle = '#fff'; tctx.fillRect(a, CUE_Y - 4, 2, CUE_H + 8); tctx.fillStyle = 'rgba(255,255,255,.6)'; tctx.fillRect(b - 2, CUE_Y, 2, CUE_H);
   });
