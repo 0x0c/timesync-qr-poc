@@ -7,7 +7,8 @@ const qrcode = require(path.join(__dirname, '../vendor/qrcode.js'));
 const jsQR = require(path.join(__dirname, '../vendor/jsQR.js'));
 
 // 1) ペイロード
-assert.deepStrictEqual(SP.decode(SP.encode(123456, 789000)), { showMs: 123456, startMs: 789000 });
+assert.deepStrictEqual(SP.decode(SP.encode(123456, 789000)), { showMs: 123456, startMs: 789000, loop: false });
+assert.deepStrictEqual(SP.decode(SP.encode(123456, 789000, true)), { showMs: 123456, startMs: 789000, loop: true });
 assert.strictEqual(SP.decode('hello'), null);
 
 // 2) QR画像化 → jsQR で復号(ブラウザのcanvas描画と同じ手順をRGBA配列で再現)
