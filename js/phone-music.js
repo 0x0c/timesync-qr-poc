@@ -1,0 +1,60 @@
+/* 曲の冒頭で開始(スマホ側): マイクで曲の冒頭を聞き分け、曲が鳴り始めた時刻(自分のショー時刻)+ オフセットをショー開始 T にする。
+ * 曲は複数(music/index.json の一覧。tools/music-build.mjs で音源から作る)。どの曲かも聞き分け、その曲の演出(js/demo-fx.js の曲の演出)で光る。
+ * 照合は js/musiccue.js。マイクは「音の合図」と共用(js/phone-go.js が SPGo.listen で開き、届いた音をここの feed に渡す)。
+ * 受け付けるのは「同期済みで、ショー開始 T が決まっていない(Go待ち)」ときだけ。ショー中は同じ曲の繰り返しやリハーサルで始め直さない。
+ * 曲が終わる(曲の長さが過ぎる)と Go待ちに戻り、次の曲を待つ。Stop の合図で止めたときも同じ。 */
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const hits = [];   // 検出した { index, onsetMs(performance.now の基準), score }(試験用)
+  let songs = null, det = null, detRate = 0, found = 0, lastT = null, lastSong = null, lastScore = [], shownAt = 0;
+  const info = (s) => { $('musicInfo').textContent = s; };
+  const on = () => $('musicOn').checked;
+
+  $('musicOn').checked = localStorage.getItem('musicOn') !== '0';
+  $('musicOn').onchange = () => { localStorage.setItem('musicOn', on() ? '1' : '0'); det = null; };
+
+  SPMusic.load().then((s) => {
+    songs = s;
+    $('musicName').textContent = s.map((x) => x.name).join(' / ') + '(曲の中の ' + s[0].tpl.sec + ' 秒の区間で聞き分け)';
+  }).catch((e) => { $('musicName').textContent = '曲データを読めません(' + (e.message || e) + ')'; });
+
+  function onMatch(r) {
+    const api = window.SPPhone, song = songs[r.index];
+    if (!api || api.showNow() == null) { info(song.name + 'の冒頭が聞こえましたが、まだ同期していません'); return; }
+    if (api.startMs()) { info(song.name + 'の冒頭が聞こえました(一致 ' + r.score.toFixed(2) + ')が、ショー中なので無視しました'); return; }
+    // onsetMs は performance.now の基準。自分のショー時刻に直す
+    const heard = r.onsetMs + (api.showNow() - performance.now());
+    const at = Math.round(heard + (song.tpl.offsetMs || 0));
+    SPFx.setSong(song);
+    api.setStart(at);
+    if (window.SPDemo) SPDemo.reset();   // ショー画面をタップで閉じていても、新しい T では自動で開く
+    found++; lastT = at; lastSong = song.id;
+    const late = (api.showNow() - at) / 1000;
+    info(song.name + 'を検出(一致 ' + r.score.toFixed(2) + '): ' + SP.tc(at) + ' に開始' + (late > 0 ? '(' + late.toFixed(1) + ' 秒前。途中から合流)' : '(あと ' + (-late).toFixed(1) + ' 秒)'));
+  }
+
+  // マイクの音(js/phone-go.js から)。tEnd は performance.now の基準
+  function feed(x, tEnd, rate) {
+    if (!songs || !on()) return;
+    if (!det || detRate !== rate) { det = SPMusic.multiMatcher(songs.map((s) => s.tpl), rate); detRate = rate; }
+    const r = det.push(x, tEnd);
+    lastScore = det.score();
+    const now = performance.now();
+    if (now - shownAt > 100) { shownAt = now; $('musicScore').value = Math.max(0, ...lastScore); }
+    if (r) { hits.push(r); onMatch(r); }
+  }
+
+  // 曲が終わったら Go待ちに戻る。T が無くなったら(Stop など)曲の演出をやめる
+  setInterval(() => {
+    const api = window.SPPhone, song = SPFx.song();
+    if (!api || !song) return;
+    const T = api.startMs(), now = api.showNow();
+    if (!T) { SPFx.setSong(null); return; }
+    if (now != null && now - T >= SPFx.showLen(false)) {
+      SPFx.setSong(null); api.setStart(0);
+      info(song.name + 'が終わりました。次の曲を待っています');
+    }
+  }, 100);
+
+  window.SPPhoneMusic = { feed, found: () => found, lastT: () => lastT, lastSong: () => lastSong, score: () => lastScore, ready: () => !!songs, hits: () => hits.slice(), songs: () => songs };
+})();

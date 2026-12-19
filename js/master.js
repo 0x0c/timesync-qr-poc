@@ -22,6 +22,8 @@
     showNow = ts - t0;
     code.tick(ts);
     if (stopAt !== null && showNow >= stopAt) { startMs = 0; stopAt = null; }
+    // 曲の演出: 曲が終わったら Go待ちに戻る(次の曲を待つ)。T が無くなったら(Stop など)曲の演出をやめる
+    if (SPFx.song() && (!startMs || showNow - startMs >= SPFx.showLen(false))) { if (startMs) { startMs = 0; stopAt = null; } SPFx.setSong(null); }
     const interval = 1000 / Math.max(5, +$('fps').value || 15);
     if (started) {
       // QR表示開始後: 演出の画面(js/master-demo.js)。T前は開始までのカウント、T から30秒間デモ映像
@@ -31,7 +33,7 @@
       if (qrOn) code.frame(ts, showNow, interval, method(), { startMs, loop: loop() });
     }
     $('clock').textContent = 'ショー時刻: ' + SP.tc(showNow) + (SPCode.usesZX(method()) && code.error() ? '\nData Matrix を作れません: ' + code.error() : '');
-    if (started && !startMs) $('tinfo').innerHTML = '<small>Go待ち(「Go(音)」かGキーで開始)</small>';
+    if (started && !startMs) $('tinfo').innerHTML = music() ? '<small>曲待ち(会場で曲が流れ始めるとスマホが開始。「Go(音)」かGキーでも開始)</small>' : '<small>Go待ち(「Go(音)」かGキーで開始)</small>';
     if (startMs) {
       const rem = (startMs - showNow) / 1000;
       $('tinfo').innerHTML = '<small>ショー開始 T = ' + SP.tc(startMs) + ' (' + (rem > 0 ? 'あと ' + rem.toFixed(1) + ' s' : -rem * 1000 < SPFx.showLen(loop()) ? (loop() ? 'ショー中・無限ループ' : 'ショー中') : '終了') + ')</small>';
@@ -56,9 +58,11 @@
    * スマホは聞こえた時刻を1秒刻みに丸めて e を求め、QRで合わせた自分の時計で数えるので、音の到着の遅れはそろい具合に影響しない。 */
   // 開始方法: sound = 音で開始(既定。T を決めずに待ち、Goボタンで音を鳴らして開始。自動では始まらない)
   //           time = 時間指定(指定秒後に自動で開始)。次回のために保存
-  const hold = () => $('startMode').value === 'sound';
-  $('startMode').value = localStorage.getItem('startMode') === 'time' ? 'time' : 'sound';
-  const showHold = () => document.body.classList.toggle('hold', hold());
+  //           music = 曲で開始(T を決めずに待ち、スマホが会場の曲の冒頭を聞き分けて開始。js/musiccue.js)
+  const hold = () => $('startMode').value !== 'time';
+  const music = () => $('startMode').value === 'music';
+  $('startMode').value = ({ time: 'time', music: 'music' })[localStorage.getItem('startMode')] || 'sound';
+  const showHold = () => { document.body.classList.toggle('hold', hold()); document.body.classList.toggle('music', music()); };
   $('startMode').onchange = () => { localStorage.setItem('startMode', $('startMode').value); showHold(); start(true); };   // 切り替えたらその方法でやり直す
   showHold();
   $('goVol').value = localStorage.getItem('goVol') || 70;
@@ -70,7 +74,7 @@
     if (!hold() || t0 === null) return;   // 音で鳴らすのは「音で開始」のときだけ
     if (kind === 'stop' && !startMs) return;   // 止めるショーがない
     const now = performance.now() - t0, pl = SPGo.plan(kind, now);
-    if (kind === 'go') { startMs = pl.at; stopAt = null; } else stopAt = pl.at;
+    if (kind === 'go') { startMs = pl.at; stopAt = null; SPFx.setSong(null); } else stopAt = pl.at;
     if (!started) { started = true; qrOn = true; $('idle').hidden = true; }   // 切り替えの予定はそのまま(同期中のスマホを邪魔しない)
     SPMasterDemo.unlockAudio();
     const name = kind === 'go' ? 'Go' : 'Stop';
@@ -84,6 +88,50 @@
     });
     lastCue = { kind, e: pl.e, at: pl.at };
   }
+  /* ---------- 曲で開始(js/musiccue.js、曲データは music/) ----------
+   * テスト曲: 選んだテスト曲を、押してから約1.5秒後に鳴り始めるように鳴らし、その鳴り始め + オフセットを T として QR に載せる。
+   * マイクで曲を聞く: マスターも曲の冒頭を聞き分け、T が決まっていなければ鳴り始め + オフセットを T にする(QR に載り、あとから同期するスマホに届く)
+   * どちらも、その曲の演出(js/demo-fx.js の曲の演出)で描き、曲が終わると Go待ちに戻る */
+  let songs = null, mic = null, det = null, lastMusic = null;
+  const minfo = (s) => { $('musicInfo').innerHTML = '<small>' + s + '</small>'; };
+  SPMusic.load().then((s) => {
+    songs = s;
+    $('musicName').textContent = s.map((x) => x.name).join(' / ');
+    s.forEach((x, i) => { const o = document.createElement('option'); o.value = i; o.textContent = x.name + (x.test ? '' : '(本番の曲は会場で流す)'); o.disabled = !x.test; $('musicPick').appendChild(o); });
+    const t = s.findIndex((x) => x.test);
+    if (t >= 0) { $('musicPick').value = t; setTimeout(() => s.filter((x) => x.test).forEach((x) => SPMusic.prepareTest(x.test)), 500); }   // テスト曲を先に作っておく(1曲0.5秒ほどかかる)
+    else { $('musicTest').disabled = true; $('musicTest').title = 'テスト曲がありません(本番の曲は会場で流してください)'; }
+  }).catch((e) => { $('musicName').textContent = '曲データを読めません(' + (e.message || e) + ')'; });
+  function setMusicStart(onsetShow, how, idx) {
+    const song = songs[idx];
+    if (startMs) { minfo(how + 'が、ショー中なので無視しました'); return; }
+    startMs = Math.round(onsetShow + (song.tpl.offsetMs || 0)); stopAt = null;
+    SPFx.setSong(song);
+    if (!started) { started = true; qrOn = true; $('idle').hidden = true; }
+    lastMusic = { how, onset: onsetShow, at: startMs, song: song.id };
+    minfo(how + ': ' + song.name + 'を ' + SP.tc(startMs) + ' に開始');
+  }
+  $('musicTest').onclick = () => {
+    if (!music() || t0 === null || !songs) return;
+    const i = +$('musicPick').value, song = songs[i];
+    if (!song || !song.test) return;
+    SPMasterDemo.unlockAudio();
+    const r = SPMusic.playTest(1500, +$('goVol').value || 70, song.test);
+    setMusicStart(r.onsetAt - t0, song.name + 'を鳴らしました', i);
+  };
+  $('musicMic').onclick = async () => {
+    if (mic) { mic.stop(); mic = null; det = null; $('musicMic').textContent = 'マイクで曲を聞く'; $('musicScore').value = 0; minfo('マイクを止めました'); return; }
+    if (!songs) return;
+    try {
+      mic = await SPGo.listen(null, null, (x, tEnd, rate) => {
+        if (!det) det = SPMusic.multiMatcher(songs.map((s) => s.tpl), rate);
+        const r = det.push(x, tEnd);
+        $('musicScore').value = Math.max(0, ...det.score());
+        if (r && t0 !== null && music()) setMusicStart(r.onsetMs - t0, songs[r.index].name + 'の冒頭を検出しました(一致 ' + r.score.toFixed(2) + ')', r.index);
+      });
+      $('musicMic').textContent = 'マイクを止める'; minfo('曲を聞いています(' + (mic.rate / 1000).toFixed(1) + ' kHz)');
+    } catch (e) { mic = null; minfo('マイクを使えません: ' + (e.message || e)); }
+  };
   $('goBtn').onclick = () => cue('go');
   $('goMin').onclick = () => cue('go');
   $('stopBtn').onclick = () => cue('stop');
@@ -92,7 +140,7 @@
   SPCode.bindSelect($('codeType'), 'codeType', resetSchedules);
   $('showLen').addEventListener('change', resetSchedules);
   // テスト用: マスターのショー時刻(ヘッドレスのテストでスマホ側と比べる)
-  window.SPMaster = { showNow: () => (t0 === null ? null : performance.now() - t0), startMs: () => startMs, cue, lastCue: () => lastCue };
+  window.SPMaster = { showNow: () => (t0 === null ? null : performance.now() - t0), startMs: () => startMs, cue, lastCue: () => lastCue, lastMusic: () => lastMusic };
   $('toggle').onclick = () => { qrOn = !qrOn; resetSchedules(); $('toggle').textContent = qrOn ? 'QRを隠す' : 'QRを表示'; };
   $('fs').onclick = () => document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
   // UIの最小化: 開いた時点とQR表示開始で自動的に最小化(QRにかからないよう右上のボタンだけにする)。ボタンで開き直せる

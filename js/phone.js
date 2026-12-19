@@ -494,7 +494,8 @@
     if (el < 0) {
       status('同期済み(' + q + ')\n開始まで ' + (-el / 1000).toFixed(1) + ' 秒');
     } else if (el < SPFx.showLen(sync.loop)) {
-      status('ショー中(' + SP.tc(el) + (sync.loop ? ' / 無限ループ)' : ' / ' + SP.tc(SPFx.SHOW_MS, 0) + ')'));
+      const song = window.SPFx && SPFx.song();
+      status('ショー中(' + SP.tc(el) + (song ? ' / ' + song.name + ' ' + SP.tc(song.show.durMs, 0) + ')' : sync.loop ? ' / 無限ループ)' : ' / ' + SP.tc(SPFx.SHOW_MS, 0) + ')'));
     } else {
       status('終了');
     }

@@ -235,3 +235,14 @@ $RECYCLE.BIN/
 *.lnk
 
 # End of https://www.toptal.com/developers/gitignore/api/macos,windows,linux,visualstudiocode,node
+# 音源・動画はコミットしない(曲データは tools/music-build.mjs が作る特徴量だけ)
+*.mp3
+*.mp4
+*.m4a
+*.wav
+*.aac
+*.flac
+*.ogg
+*.mov
+# 本番の曲データはリポジトリに入れない(手元で tools/music-build.mjs で作って置く)
+/music/

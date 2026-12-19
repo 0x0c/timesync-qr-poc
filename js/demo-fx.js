@@ -3,7 +3,40 @@
 (function () {
   const CYCLE = 10000;
   const SHOW_MS = 30000;   // ショーの長さ: ショー開始Tから30秒(10秒の演出を3回)で終了。無限ループ指定のときは終わらない
-  const showLen = (loop) => (loop ? Infinity : SHOW_MS);
+  /* 曲の演出(曲で開始のとき): setSong(曲データ) の間は、10秒の演出の代わりに曲の演出データ(tools/music-build.mjs が解析した
+   * 拍・小節頭・盛り上がり・区切り)で描き、ショーの長さは曲の長さになる。setSong(null) で元の演出に戻る */
+  let song = null;
+  const setSong = (s) => { song = s || null; };
+  const showLen = (loop) => (song ? song.show.durMs : loop ? Infinity : SHOW_MS);
+  // 並んだ時刻の配列 a で、t 以下の最後の位置(なければ -1)
+  function last(a, t) { let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m] <= t) { r = m; lo = m + 1; } else hi = m - 1; } return r; }
+  /* 曲の場面: t は曲の鳴り始めからの ms(T からの経過 + オフセット)
+   *   静(段階0): 区間の色でゆっくり明暗(1小節で1呼吸)
+   *   中(段階1): 拍ごとに明るく光って消える(盛り上がりで明るさが変わる)
+   *   強(段階2): 拍で強く光り、小節頭ごとに光の波が位置1→N へ1拍で流れる。位置ごとに色をずらす
+   * 区間の色は「似た区間は同じ色」(サビの繰り返しは同じ色) */
+  function songScene(show, t, p, n) {
+    const secs = show.sections, si = Math.max(0, last(secs.map((q) => q.at), t)), sec = secs[si];
+    const bi = last(show.beats, t), beat = bi >= 1 ? show.beats[bi] - show.beats[bi - 1] : 60000 / show.bpm;
+    const sinceBeat = bi >= 0 ? t - show.beats[bi] : 1e9;
+    const pulse = Math.exp(-sinceBeat / Math.max(80, beat * 0.35));
+    const e = (show.energy.v[Math.min(show.energy.v.length - 1, Math.max(0, Math.floor(t / show.energy.hopMs)))] || 0) / 100;
+    const ba = last(show.bars, t), sinceBar = ba >= 0 ? t - show.bars[ba] : 1e9;
+    let hue = sec.hue, sat = 85, L;
+    if (t < 0) return { part: 'song', bg: '#0b1020' };
+    if (sec.level === 0) {
+      L = 8 + 14 * (0.5 - 0.5 * Math.cos(2 * Math.PI * ((t - (ba >= 0 ? show.bars[ba] : 0)) / (beat * 4)))) * (0.5 + e);
+    } else if (sec.level === 1) {
+      hue = (hue + (ba % 2) * 25) % 360;
+      L = 6 + (25 + 35 * e) * pulse;
+    } else {
+      hue = (hue + (p - 1) / Math.max(1, n) * 60) % 360;
+      L = 8 + 58 * pulse;
+      const head = 0.5 + sinceBar / beat * n, a = Math.max(0, 1 - Math.abs(head - p) / 0.7);
+      if (sinceBar < beat * 1.2 && a > 0) { L = Math.max(L, 30 + 50 * a); sat = 100 - 40 * a; }
+    }
+    return { part: 'song', bg: 'hsl(' + Math.round(hue) + ',' + Math.round(sat) + '%,' + Math.round(Math.min(90, L)) + '%)', light: L > 58, section: sec.label };
+  }
 
   /* 演出の区間(1周期 = 10秒、ショー時刻の10秒ごとの区切りで全端末がそろう)
    *   0〜3秒: 3・2・1 のカウントダウン(毎秒ビープ)
@@ -12,6 +45,7 @@
    *   8〜10秒: 位置ごとに色相をずらした虹が流れる
    * t: 周期内の経過ms, p: 位置(1〜n), n: 台数 */
   function scene(t, p, n) {
+    if (song) return songScene(song.show, t + ((song.tpl && song.tpl.offsetMs) || 0), p, n);
     if (t < 3000) {
       const k = Math.floor(t / 1000);
       return { part: 'count', bg: '#0b1020', text: String(3 - k), ring: 1 - (t % 1000) / 1000, beep: { key: 'c' + k, at: k * 1000, freq: 880 } };
@@ -34,7 +68,7 @@
     const hue = Math.floor((t - 8000) / 1000 * 360 + (p - 1) / n * 360) % 360;
     return { part: 'rainbow', bg: 'hsl(' + hue + ',90%,55%)', light: true };
   }
-  const phase = (now) => ((now % CYCLE) + CYCLE) % CYCLE;
+  const phase = (now) => (song ? now : ((now % CYCLE) + CYCLE) % CYCLE);
 
   /* ビープ音: 150ms 先の場面を見て、まだ予約していない音を正確な時刻に予約する(出力遅延のぶん早める) */
   class Beeper {
@@ -91,6 +125,11 @@
     const fg = s.light ? 'rgba(0,0,0,.85)' : 'rgba(255,255,255,.92)';
     if (s.text) drawCountdown(ctx, s, W / 2, H / 2, m * 0.38);
     drawSweep(ctx, now, W - m * 0.09 - m * 0.05, m * 0.09 + m * 0.11, m * 0.09, fg);
+    if (song) {   // 曲名と区間
+      ctx.fillStyle = fg; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.font = '600 ' + Math.round(m * 0.05) + 'px system-ui,sans-serif';
+      ctx.fillText(song.name + (s.section ? ' ・ ' + s.section : ''), m * 0.05, H - m * 0.36);
+    }
     // 下部: ショー時刻(ms)と位置
     ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     ctx.font = '700 ' + Math.round(m * 0.09) + 'px ui-monospace,SFMono-Regular,Menlo,monospace';
@@ -108,5 +147,5 @@
     cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  window.SPFx = { CYCLE, SHOW_MS, showLen, scene, phase, Beeper, drawCountdown, drawSweep, drawPhone, fitCanvas };
+  window.SPFx = { CYCLE, SHOW_MS, showLen, setSong, song: () => song, songScene, scene, phase, Beeper, drawCountdown, drawSweep, drawPhone, fitCanvas };
 })();

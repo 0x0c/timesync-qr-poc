@@ -180,28 +180,37 @@
   };
 
   /* ---------- 聞く(スマホ。マイク) ----------
-   * エコーキャンセル・ノイズ抑制・自動音量は切る(どれもチャイムを「雑音」として消したり歪めたりする)。
-   * onCue({ cue, part, onsetMs(performance.now の基準), ratio, pure }) はチャイムを聞くたびに呼ぶ。onLevel(0〜1) は入力の大きさ(表示用)。 */
-  api.listen = async function (onCue, onLevel) {
+   * エコーキャンセル・ノイズ抑制・自動音量は切る(どれもチャイムや曲を「雑音」として消したり歪めたりする)。
+   * onCue({ cue, part, onsetMs(performance.now の基準), ratio, pure }) はチャイムを聞くたびに呼ぶ。onLevel(0〜1) は入力の大きさ(表示用)。
+   * onBlock(f32, tEndMs, rate) は届いた音のかたまりごとに呼ぶ(曲の冒頭の照合 js/musiccue.js が同じマイクを使う)。onCue は null でもよい */
+  api.listen = async function (onCue, onLevel, onBlock) {
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }, video: false });
     let ctx;
     try {
       ctx = new (AC())();
       await ctx.resume();
-      const det = detector(ctx.sampleRate);
+      const rate = ctx.sampleRate, det = onCue ? detector(rate) : null;
       const src = ctx.createMediaStreamSource(stream);
       // ScriptProcessor は非推奨だが iOS Safari を含めどこでも動く。出力は無音にして destination につなぐ(つながないと呼ばれない)
       const sp = ctx.createScriptProcessor(2048, 1, 1), mute = ctx.createGain();
       mute.gain.value = 0;
       src.connect(sp); sp.connect(mute); mute.connect(ctx.destination);
+      // かたまりの時刻: 呼ばれる時刻は数十ms ばらつく(遅れることはあっても早まることはない)ので、
+      // 「今 - それまでに届いたサンプル数ぶんの時間」の直近 約8秒の最小値を、最初のサンプルの時刻とする(サンプル数で数えるのでばらつかない)
+      let total = 0;
+      const base = [];
       sp.onaudioprocess = (e) => {
         const x = e.inputBuffer.getChannelData(0);
-        // このかたまりの最後のサンプルの時刻 ≒ 今 - 入力の遅れ(分かる範囲で)。数十msの誤差は1秒刻みの丸めで消える
-        const tEnd = performance.now() - (ctx.baseLatency || 0) * 1000;
+        total += x.length;
+        const span = total * 1000 / rate;
+        base.push(performance.now() - span); if (base.length > 200) base.shift();
+        let b0 = Infinity; for (let i = 0; i < base.length; i++) if (base[i] < b0) b0 = base[i];
+        // このかたまりの最後のサンプルの時刻 ≒ 上の基準 + 経過 - 入力の遅れ(分かる範囲で)
+        const tEnd = b0 + span - (ctx.baseLatency || 0) * 1000;
         if (onLevel) { let s = 0; for (let i = 0; i < x.length; i += 4) s += x[i] * x[i]; onLevel(Math.sqrt(s / (x.length / 4))); }
-        const r = det.push(x, tEnd);
-        if (r) onCue(r);
+        if (det) { const r = det.push(x, tEnd); if (r) onCue(r); }
+        if (onBlock) onBlock(x, tEnd, rate);
       };
       const stop = () => {
         sp.onaudioprocess = null;
@@ -209,7 +218,7 @@
         stream.getTracks().forEach((t) => t.stop());
         ctx.close().catch(() => {});
       };
-      return { stop, rate: ctx.sampleRate, label: (stream.getAudioTracks()[0] || {}).label || '' };
+      return { stop, rate, label: (stream.getAudioTracks()[0] || {}).label || '' };
     } catch (e) {
       stream.getTracks().forEach((t) => t.stop());
       if (ctx) ctx.close().catch(() => {});
