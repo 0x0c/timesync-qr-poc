@@ -1,4 +1,5 @@
-/* zxing-wasm(vendor/zxing-wasm)の薄いラッパー。master.html(Data Matrix の生成)と phone.html(読み取り)で共通。
+/* zxing-wasm(vendor/zxing-wasm)の薄いラッパー。master.html と phone.html(Data Matrix の生成)で共通。
+ * 読み取りは js/scan.js(Worker の js/scan-worker.js でも同じものを使う。Worker が使えないときの読み取りもここで読み込む wasm を使う)。
  * wasm は既定では CDN から読むので、同梱のファイルを読むよう locateFile を上書きする。 */
 (function () {
   const v = Date.parse(document.lastModified) || Date.now();
@@ -17,15 +18,6 @@
         ready.catch(() => { ready = null; });
       }
       return ready;
-    },
-    // ImageData から QR / Data Matrix を1つ読む。読めたら { text, format, corners: [左上,右上,右下,左下] }
-    // 速度のため既定の「tryHarder / tryRotate / tryDownscale」のうち tryHarder と tryRotate を切っている(tryRotate は1次元バーコードを90°回して読む指定で、QR・Data Matrix には効かない。
-    // tryHarder を切っても、test/ の斜め・小さい・ぼけ・ローリングシャッターの条件で成功数は変わらず、1回の解析は約1/3になる)。
-    // formats: 読むコードの種類(分かっているときは1つに絞ると約半分の時間になる)
-    async read(img, formats) {
-      const r = await ZXingWASM.readBarcodes(img, { formats: formats || ['QRCode', 'DataMatrix'], tryInvert: false, tryHarder: false, tryRotate: false, maxNumberOfSymbols: 1 });
-      const c = r.find((x) => x.isValid);
-      return c ? { text: c.text, format: c.format, corners: toPts(c.position) } : null;
     },
     // 文字列から Data Matrix(正方形)を作る。{ width, height, dark(x, y) }
     async dataMatrix(text) {
