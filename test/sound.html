@@ -10,7 +10,7 @@
 </style></head><body>
 <h3>音の合図(Go / Stop)の送受信テスト</h3>
 <p style="font-size:14px;opacity:.8">2台で開き、1台で「Go」「Stop」を鳴らし、もう1台で「聞く」を押してください。同期は使わず、チャイムが聞き取れるか(距離・音量・周りの音・部屋の響き)だけを確かめるページです。聞き取れた回数 / 鳴らした回数で、どこまで離れても届くかを見ます。</p>
-<div class="row">音量 <input id="vol" type="range" min="5" max="100" value="50"> <span id="volV">50</span> <button id="go">Go</button> <button id="stop">Stop</button></div>
+<div class="row">音量 <input id="vol" type="range" min="5" max="100" value="70"> <span id="volV">70</span> <button id="go">Go</button> <button id="stop">Stop</button></div>
 <div class="row"><button id="listen">聞く(マイク)</button> 入力 <meter id="lv" min="0" max="0.3" value="0" style="flex:1"></meter></div>
 <pre id="log">-</pre>
 <script src="../js/gosound.js"></script>
@@ -19,7 +19,7 @@ const $ = (id) => document.getElementById(id);
 const lines = [], log = (s) => { lines.unshift(new Date().toLocaleTimeString() + ' ' + s); $('log').textContent = lines.slice(0, 30).join('\n'); };
 let sent = 0, got = 0, rx = null;
 $('vol').oninput = () => { $('volV').textContent = $('vol').value; };
-['go', 'stop'].forEach((k) => { $(k).onclick = () => { sent++; SPGo.play(k, 0, +$('vol').value); log('鳴らした #' + sent + ' ' + k); }; });
+['go', 'stop'].forEach((k) => { $(k).onclick = () => { sent++; SPGo.play(k, 0, +$('vol').value).then((r) => log('鳴らした #' + sent + ' ' + k + '(音声 ' + r.state + ')')).catch((e) => log('鳴らせません: ' + e.message)); }; });
 $('listen').onclick = async () => {
   if (rx) { rx.stop(); rx = null; $('listen').textContent = '聞く(マイク)'; log('マイク停止'); return; }
   try {
