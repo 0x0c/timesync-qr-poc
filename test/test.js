@@ -7,8 +7,14 @@ const qrcode = require(path.join(__dirname, '../vendor/qrcode.js'));
 const jsQR = require(path.join(__dirname, '../vendor/jsQR.js'));
 
 // 1) ペイロード
-assert.deepStrictEqual(SP.decode(SP.encode(123456, 789000)), { showMs: 123456, startMs: 789000, loop: false });
-assert.deepStrictEqual(SP.decode(SP.encode(123456, 789000, true)), { showMs: 123456, startMs: 789000, loop: true });
+assert.deepStrictEqual(SP.decode(SP.encode(123456, 789000)), { showMs: 123456, startMs: 789000, loop: false, hop: 0, errMs: 0 });
+assert.deepStrictEqual(SP.decode(SP.encode(123456, 789000, true)), { showMs: 123456, startMs: 789000, loop: true, hop: 0, errMs: 0 });
+// マスターのQRは従来の形式のまま(古い版のスマホでも読める)
+assert.strictEqual(SP.encode(123456, 789000, true), 'P1,123456,789000,1');
+// 中継QR(同期済みスマホが出す): 段数と累積誤差(切り上げ)が付く
+assert.strictEqual(SP.encode(123456, 789000, false, 2, 12.3), 'P1,123456,789000,0,2,13');
+assert.deepStrictEqual(SP.decode('P1,123456,789000,1,1,7'), { showMs: 123456, startMs: 789000, loop: true, hop: 1, errMs: 7 });
+assert.strictEqual(SP.decode('P1,1,2,0,3'), null);
 assert.strictEqual(SP.decode('hello'), null);
 
 // 2) QR画像化 → jsQR で復号(ブラウザのcanvas描画と同じ手順をRGBA配列で再現)
@@ -86,5 +92,30 @@ function simOutlier(camFps, trueOffset, seed, outlierRate) {
   console.log('外れ値5%・30fps・8秒: 推定誤差 95%点 ' + errs[190].toFixed(1) + ' ms / ±幅 中央値 ' + hws[100].toFixed(1) + ' ms');
   assert(errs[190] < 15, '外れ値ありの95%点が15msを超えた');
   assert(hws[100] < 8, '外れ値ありで±幅が絞れていない');
+}
+// 5) 中継(スマホ → スマホ)の誤差の積み重なり
+//    k段目の端末の時計 = マスターの時計 + (1段目の推定誤差) + … + (k段目の推定誤差)。
+//    各段の推定は独立(カメラの位相が端末ごとに違う)なので、実際のずれは √k 倍程度で増え、
+//    画面に出す「累積 ±」(各段の ± の足し算)は最悪値として k 倍で増える。表示遅延の残り(補正しきれない分)は別に k 倍で効く。
+{
+  const N = 300, K = 4, rows = [];
+  const errs = Array.from({ length: K }, () => []), bounds = Array.from({ length: K }, () => []);
+  let covered = Array(K).fill(0);
+  for (let i = 0; i < N; i++) {
+    let errSum = 0, bound = 0;
+    for (let k = 0; k < K; k++) {
+      const trueOff = 100000 + Math.random() * 1e5;
+      const r = simOutlier(30, trueOff, 9000 + i * K + k, 0.05);
+      errSum += r.offset - trueOff; bound += r.halfWidth;
+      errs[k].push(Math.abs(errSum)); bounds[k].push(bound);
+      if (Math.abs(errSum) <= Math.ceil(bound) + 1) covered[k]++;
+    }
+  }
+  for (let k = 0; k < K; k++) {
+    errs[k].sort((a, b) => a - b); bounds[k].sort((a, b) => a - b);
+    console.log((k + 1) + '段目(30fps): マスターとのずれ 中央値 ' + errs[k][N >> 1].toFixed(1) + ' ms / 95%点 ' + errs[k][Math.floor(N * 0.95)].toFixed(1) +
+      ' ms / 表示する累積± 中央値 ' + bounds[k][N >> 1].toFixed(1) + ' ms / ずれが累積±以内 ' + (covered[k] / N * 100).toFixed(0) + '%');
+  }
+  assert(errs[1][Math.floor(N * 0.95)] < 25, '2段目の95%点が25msを超えた');
 }
 console.log('ALL OK');

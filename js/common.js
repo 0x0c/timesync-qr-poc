@@ -7,16 +7,21 @@
   'use strict';
 
   /* ---------- ペイロード ----------
-   * "P1,<showMs>,<startMs>[,1]"
+   * "P1,<showMs>,<startMs>[,<loop>[,<hop>,<errMs>]]"
    *   showMs : このQRを表示し始めた時点の「ショー時刻」(ms, マスター画面の時計)
    *   startMs: ショー開始時刻T(ショー時刻, ms)。未設定は 0
- *   末尾に ",1" が付いたらショーを無限ループ(無ければ30秒で終了) */
-  function encode(showMs, startMs, loop) {
-    return 'P1,' + Math.round(showMs) + ',' + Math.round(startMs || 0) + (loop ? ',1' : '');
+   *   loop   : 1 ならショーを無限ループ(無いか 0 なら30秒で終了)
+   *   hop    : 中継の段数。マスターが出すQRは 0(省略)。同期済みのスマホが出すQRは「そのスマホの段数」(1, 2, …)
+   *   errMs  : 中継したスマホの累積誤差(±ms, 切り上げ)。これを読んだ端末は自分の推定誤差にこれを足す
+   * マスターのQRは従来どおり "P1,<showMs>,<startMs>[,1]" で、古い版のスマホでも読める。 */
+  function encode(showMs, startMs, loop, hop, errMs) {
+    let s = 'P1,' + Math.round(showMs) + ',' + Math.round(startMs || 0);
+    if (hop > 0) return s + ',' + (loop ? 1 : 0) + ',' + Math.round(hop) + ',' + Math.ceil(errMs || 0);
+    return s + (loop ? ',1' : '');
   }
   function decode(text) {
-    const m = /^P1,(\d+),(\d+)(?:,([01]))?$/.exec(text || '');
-    return m ? { showMs: +m[1], startMs: +m[2], loop: m[3] === '1' } : null;
+    const m = /^P1,(\d+),(\d+)(?:,([01])(?:,(\d+),(\d+))?)?$/.exec(text || '');
+    return m ? { showMs: +m[1], startMs: +m[2], loop: m[3] === '1', hop: m[4] ? +m[4] : 0, errMs: m[5] ? +m[5] : 0 } : null;
   }
 
   /* ---------- 時計オフセット推定 ----------
@@ -30,11 +35,15 @@
    * 以後ずっと絞れなくなる。そこで「いちばん多くの区間が重なる点」を求め、その点を含む区間だけで
    * 共通部分を取る(外れた区間は捨てる)。重なりが過半数に届かないときだけ中点の中央値にフォールバックする。 */
   class OffsetEstimator {
-    constructor() { this.prev = null; this.intervals = []; this.frames = 0; this.startMs = 0; this.loop = false; }
+    constructor() { this.prev = null; this.intervals = []; this.frames = 0; this.startMs = 0; this.loop = false; this.hop = 0; this.upErr = 0; }
     add(capMs, payload) {
       this.frames++;
       if (payload.startMs) this.startMs = payload.startMs;
       this.loop = !!payload.loop;
+      // 読んでいるQRの出どころ(マスター=0段 / 同期済みスマホ=その段数)と、その時点までの累積誤差
+      const src = (payload.hop || 0) + ',' + (payload.errMs || 0);
+      if (this.src !== undefined && this.src !== src) { this.intervals = []; this.prev = null; }  // 別の画面に向け直したら最初から
+      this.src = src; this.hop = payload.hop || 0; this.upErr = payload.errMs || 0;
       const p = this.prev;
       if (p && payload.showMs !== p.showMs && payload.showMs > p.showMs) {
         // 直前フレームでは前のQRが見えていて、このフレームで次のQRに変わっていた

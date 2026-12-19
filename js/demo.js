@@ -36,7 +36,7 @@
       const rel = now - T;   // T からの経過ms(マスター側も同じ値で描く)
       beeper.update(rel, pos(), count());
       SPFx.drawPhone(ctx, rel, 0, 0, W, H, pos(), count(),
-        '±' + api.halfWidth().toFixed(0) + ' ms ・ ボタン以外をタップで閉じる');
+        '±' + api.totalErr().toFixed(0) + ' ms・' + api.hop() + '段目 ・ ボタン以外をタップで閉じる');
     }
     requestAnimationFrame(draw);
   }

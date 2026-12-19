@@ -1,7 +1,7 @@
 /* マスター画面: ショー時刻を符号化したQRを高速に切り替えて表示する */
 (function () {
   const $ = (id) => document.getElementById(id);
-  const cv = $('qr'), ctx = cv.getContext('2d');
+  const cv = $('qr');
   let t0 = null;           // ショー時刻 0 の performance.now 基準
   let startMs = 0;         // ショー開始時刻T(ショー時刻ms)。「QR表示開始」で決まる
   let started = false;     // 「QR表示開始」を押したか
@@ -12,17 +12,7 @@
   let nextGap = 0;         // 次のQR切り替えまでの間隔(ms)
   let showNow = 0;
 
-  function drawQR(text) {
-    const qr = qrcode(0, 'L');          // 型番は自動、誤り訂正は低(短い文字列なので小さく粗いQRになる)
-    qr.addData(text); qr.make();
-    const n = qr.getModuleCount(), quiet = 4, px = 8;
-    const size = (n + quiet * 2) * px;
-    cv.width = cv.height = size;
-    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size);
-    ctx.fillStyle = '#000';
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++)
-      if (qr.isDark(r, c)) ctx.fillRect((c + quiet) * px, (r + quiet) * px, px, px);
-  }
+  const drawQR = (text) => SPQR.draw(cv, text);
 
   function frame(ts) {
     if (t0 === null) t0 = ts;

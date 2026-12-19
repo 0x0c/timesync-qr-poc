@@ -8,7 +8,7 @@
   let stream = null, scanning = false, busy = false;
   let est = null, scanT0 = 0, lastPayload = null;
   let decoded = 0, tried = 0, decodeMsSum = 0, rvfcSupported = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
-  let sync = null;      // { offset, halfWidth, startMs, loop }
+  let sync = null;      // { offset, halfWidth, startMs, loop, hop, total }
   let wakeLock = null, camInfo = '';
 
   const log = (s) => { $('log').textContent = s; };
@@ -81,7 +81,7 @@
   function stopCamera() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
 
   async function begin() {
-    $('start').hidden = true; $('again').hidden = true; sync = null; flash.style.display = 'none'; $('clock').hidden = true; video.hidden = false; $('demoBox').hidden = true; window.SPDemo && SPDemo.reset();
+    $('start').hidden = true; $('again').hidden = true; $('relayBox').hidden = true; window.SPRelay && SPRelay.stop(); sync = null; flash.style.display = 'none'; $('clock').hidden = true; video.hidden = false; $('demoBox').hidden = true; window.SPDemo && SPDemo.reset();
     est = new SP.OffsetEstimator(); decoded = tried = decodeMsSum = 0; lastPayload = null; mode = 0;
     try { await startCamera(); } catch (e) { status('カメラを起動できません'); log(String(e) + '\n(HTTPS または localhost で開いているか確認)'); $('start').hidden = false; return; }
     try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* 未対応は無視 */ }
@@ -133,6 +133,7 @@
     const el = (performance.now() - scanT0) / 1000;
     log('カメラ ' + camInfo + '\n経過 ' + el.toFixed(1) + 's / 解析 ' + tried + ' フレーム(読めた ' + decoded + ')\n' +
         '切り替え検出 ' + est.count + ' 回 / 平均デコード ' + (decodeMsSum / Math.max(1, tried)).toFixed(1) + ' ms\n' +
+        '読んでいるQR: ' + srcLabel(est.hop, est.upErr) + '\n' +
         (r ? '推定オフセット ' + r.offset.toFixed(1) + ' ms (±' + r.halfWidth.toFixed(1) + ' ms, ' + r.method + ' ' + r.n + '/' + r.total + ')' : '推定中…') +
         (rvfcSupported ? '' : '\n※ requestVideoFrameCallback 非対応: 誤差が大きくなります'));
     // 確定の条件(タイムアウトはなく、条件を満たすまで撮影を続ける)
@@ -146,8 +147,11 @@
 
   function finish(r) {
     scanning = false; stopCamera();
-    sync = { offset: r.offset, halfWidth: r.halfWidth, startMs: est.startMs, loop: est.loop };
-    $('again').hidden = false; $('clock').hidden = false; video.hidden = true; $('demoBox').hidden = false;
+    // 段数: マスターのQRで同期したら1段目、k段目のスマホのQRで同期したら k+1 段目。
+    // 誤差は段ごとに積み重なるので、自分の推定誤差に中継元の累積誤差を足したものを「累積誤差」とする
+    sync = { offset: r.offset, halfWidth: r.halfWidth, startMs: est.startMs, loop: est.loop,
+             hop: est.hop + 1, total: r.halfWidth + est.upErr };
+    $('again').hidden = false; $('relayBox').hidden = false; $('clock').hidden = false; video.hidden = true; $('demoBox').hidden = false;
     requestAnimationFrame(tick);
   }
 
@@ -156,10 +160,11 @@
     const now = showNow();
     // 同期後のショー時刻(マスター画面の「ショー時刻」と同じ値になるはず)
     $('clockVal').textContent = (now / 1000).toFixed(2) + ' s';
-    if (!sync.startMs) { status('同期済み(±' + sync.halfWidth.toFixed(0) + 'ms)/ 曲の開始時刻は未設定'); requestAnimationFrame(tick); return; }
+    const q = '±' + sync.total.toFixed(0) + 'ms・' + hopLabel(sync.hop);
+    if (!sync.startMs) { status('同期済み(' + q + ')/ 曲の開始時刻は未設定'); requestAnimationFrame(tick); return; }
     const el = now - sync.startMs;
     if (el < 0) {
-      status('同期済み(±' + sync.halfWidth.toFixed(0) + 'ms)\n開始まで ' + (-el / 1000).toFixed(1) + ' 秒');
+      status('同期済み(' + q + ')\n開始まで ' + (-el / 1000).toFixed(1) + ' 秒');
     } else if (el < SPFx.showLen(sync.loop)) {
       status('ショー中(' + (el / 1000).toFixed(1) + (sync.loop ? ' 秒 / 無限ループ)' : ' / ' + SPFx.SHOW_MS / 1000 + ' 秒)'));
     } else {
@@ -174,8 +179,12 @@
     try { if (!wakeLock || wakeLock.released) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* 未対応は無視 */ }
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && sync) keepAwake(); });
-  // デモモード(js/demo.js)から同期結果を読むための窓口
-  window.SPPhone = { showNow: () => (sync ? showNow() : null), startMs: () => (sync ? sync.startMs : 0), loop: () => !!(sync && sync.loop), halfWidth: () => (sync ? sync.halfWidth : 0), keepAwake };
+  const hopLabel = (h) => h + '段目' + (h === 1 ? '(マスター直)' : '');
+  const srcLabel = (h, e) => (h ? hopLabel(h) + 'のスマホ(累積 ±' + e + 'ms)' : 'マスター');
+  // デモモード(js/demo.js)と中継QR(js/relay.js)から同期結果を読むための窓口
+  // halfWidth: この端末の推定誤差 / totalErr: 中継元の誤差も足した累積誤差 / hop: 何段目か(1 = マスターから直接)
+  window.SPPhone = { showNow: () => (sync ? showNow() : null), startMs: () => (sync ? sync.startMs : 0), loop: () => !!(sync && sync.loop),
+    halfWidth: () => (sync ? sync.halfWidth : 0), totalErr: () => (sync ? sync.total : 0), hop: () => (sync ? sync.hop : 0), hopLabel, keepAwake };
 
   // 同期モードと許容誤差(次回のために保存)
   const syncMode = () => $('syncMode').value;
