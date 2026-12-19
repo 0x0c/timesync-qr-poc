@@ -39,7 +39,7 @@
   <div id="left">
     <video id="v" controls playsinline></video>
     <div id="now"></div>
-    <div class="hint">Space: 再生/停止 ・ ←→: 1拍 (Shift: 1小節) ・ A: 再生位置にキューを追加 ・ Delete: 選んだキューを消す ・ 1〜9,0: 選んだキューの演出 ・ C/V: コピー/再生位置に貼り付け ・ Z: 元に戻す ・ タイムライン: クリックで移動、キューをクリックで選ぶ、キューの左端をドラッグで動かす、ホイールで拡大、Shift+ホイールで横移動</div>
+    <div class="hint">Space: 再生/停止 ・ ←→: 1拍 (Shift: 1小節) ・ A: 再生位置にキューを追加 ・ Delete: 選んだキューを消す ・ 1〜9,0: 選んだキューの演出 ・ C/V: コピー/再生位置に貼り付け ・ Z: 元に戻す ・ タイムライン: クリックで移動、キューをクリックで選ぶ、キューの中をドラッグで動かす、左端・右端をドラッグで伸び縮み(前後のキューとは重ならない。すき間は消灯)、ホイールで拡大、Shift+ホイールで横移動</div>
   </div>
   <canvas id="phone"></canvas>
   <div id="panel">
@@ -95,6 +95,9 @@ function setSong(d) {
 function confirmRestore(saved) { try { return JSON.parse(saved).length > 0; } catch (e) { return false; } }
 $('loadJson').onchange = async () => { const f = $('loadJson').files[0]; if (f) setSong(JSON.parse(await f.text())); };
 const cues = () => (song ? song.show.cues : []);
+// キューの終わり: end があればそれ、なければ次のキューの始まり(最後なら曲の終わり)
+const endOf = (i) => { const cs = cues(), q = cs[i]; return q.end != null ? q.end : cs[i + 1] ? cs[i + 1].at : song.show.durMs; };
+const barLen = () => 240000 / song.show.bpm;
 function changed() { cues().sort((a, b) => a.at - b.at); localStorage.setItem('edCues:' + song.id, JSON.stringify(cues())); panel(); }
 function snapshot() { hist.push(JSON.stringify(cues())); if (hist.length > 100) hist.shift(); }
 
@@ -123,22 +126,27 @@ document.querySelectorAll('[data-n]').forEach((b) => { b.onclick = () => { $('on
 function add(at) {
   if (!song) return;
   snapshot();
-  const prev = cues().filter((q) => q.at <= at).pop();
-  const q = prev ? Object.assign({}, prev, { at: snap(at) }) : { at: snap(at), fx: 'pulse', c1: '#ffffff', c2: '#000000', rate: 1 };
-  cues().push(q); changed(); sel = cues().indexOf(q); panel();
+  const cs = cues(), a = snap(at), pi = cs.map((q) => q.at <= a).lastIndexOf(true), prev = cs[pi], next = cs[pi + 1];
+  // 長さは 4小節(次のキューがそれより前ならそこまで)。前のキューの途中に置いたら、前のキューはそこで終わる
+  const end = Math.min(next ? next.at : song.show.durMs, snap(a + barLen() * 4));
+  if (prev && endOf(pi) > a) prev.end = a;
+  const q = Object.assign(prev ? Object.assign({}, prev) : { fx: 'pulse', c1: '#ffffff', c2: '#000000', rate: 1 }, { at: a, end: Math.max(end, a + 50) });
+  cs.push(q); changed(); sel = cues().indexOf(q); panel();
 }
 function setSel(f) { const q = cues()[sel]; if (!q) return; snapshot(); f(q); changed(); sel = cues().indexOf(q); panel(); }
 FXK.forEach((k, i) => { const b = document.createElement('button'); b.textContent = (i < 10 ? ((i + 1) % 10) + ' ' : '') + SPFx.FX[k]; b.dataset.fx = k; b.onclick = () => setSel((q) => { q.fx = k; }); $('fxBtns').appendChild(b); });
 $('c1').oninput = () => setSel((q) => { q.c1 = $('c1').value; });
 $('c2').oninput = () => setSel((q) => { q.c2 = $('c2').value; });
 $('rate').onchange = () => setSel((q) => { q.rate = +$('rate').value; });
-$('prevBeat').onclick = () => setSel((q) => { q.at = stepBeat(q.at, -1); });
-$('nextBeat').onclick = () => setSel((q) => { q.at = stepBeat(q.at, 1); });
+// 1拍ずつ動かす(長さはそのまま)
+const shift = (d) => setSel((q) => { const i = cues().indexOf(q), len = endOf(i) - q.at; q.at = stepBeat(q.at, d); q.end = q.at + len; });
+$('prevBeat').onclick = () => shift(-1);
+$('nextBeat').onclick = () => shift(1);
 $('del').onclick = () => { if (sel < 0) return; snapshot(); cues().splice(sel, 1); sel = -1; changed(); };
 $('clear').onclick = () => { if (!cues().length || !confirm('キューを全部消しますか?')) return; snapshot(); cues().length = 0; sel = -1; changed(); };
 function panel() {
   const q = cues()[sel];
-  $('sel').textContent = q ? (sel + 1) + '個目 ・ ' + fmt(q.at) + ' から' + (cues()[sel + 1] ? ' ' + fmt(cues()[sel + 1].at) + ' まで' : ' 曲の終わりまで') : 'キューを選んでください(A で追加)';
+  $('sel').textContent = q ? (sel + 1) + '個目 ・ ' + fmt(q.at) + ' 〜 ' + fmt(endOf(sel)) + '(' + ((endOf(sel) - q.at) / (60000 / song.show.bpm)).toFixed(1) + ' 拍)' : 'キューを選んでください(A で追加)';
   document.querySelectorAll('#fxBtns button').forEach((b) => b.classList.toggle('on', !!q && b.dataset.fx === q.fx));
   if (q) { $('c1').value = q.c1 || '#ffffff'; $('c2').value = q.c2 || '#000000'; $('rate').value = String(q.rate || 1); }
   $('stat').textContent = song ? 'キュー ' + cues().length + ' 個' + (cues().length ? '' : '(0 個のときは自動の演出)') + ' ・ テンポ ' + song.show.bpm + ' BPM' : '';
@@ -160,8 +168,8 @@ addEventListener('keydown', (e) => {
   else if (k === 'a' || k === 'A') add(songT());
   else if (k === 'Delete' || k === 'Backspace') $('del').onclick();
   else if (/^[0-9]$/.test(k)) { const i = (+k + 9) % 10; if (FXK[i]) setSel((q) => { q.fx = FXK[i]; }); }
-  else if (k === 'c') { if (cues()[sel]) clip = Object.assign({}, cues()[sel]); }
-  else if (k === 'v') { if (clip) { snapshot(); const q = Object.assign({}, clip, { at: snap(songT()) }); cues().push(q); changed(); sel = cues().indexOf(q); panel(); } }
+  else if (k === 'c') { if (cues()[sel]) clip = Object.assign({}, cues()[sel], { len: endOf(sel) - cues()[sel].at }); }
+  else if (k === 'v') { if (clip) { snapshot(); const a = snap(songT()), len = clip.len || barLen() * 4, q = Object.assign({}, clip, { at: a, end: a + len }); delete q.len; cues().push(q); changed(); sel = cues().indexOf(q); panel(); } }
   else if (k === 'z') { if (hist.length) { song.show.cues = JSON.parse(hist.pop()); sel = -1; changed(); } }
 });
 
@@ -175,22 +183,41 @@ tl.addEventListener('wheel', (e) => {
   view.a = at - (at - view.a) * ns / span; view.b = view.a + ns;
 }, { passive: false });
 const CUE_Y = 70, CUE_H = 50;
+// キューの上: 左端/右端の近く(6px)をドラッグで伸び縮み、中をドラッグで移動。前後のキューとは重ならない
+function hit(e) {
+  const W = tl.clientWidth, cs = cues();
+  if (e.offsetY < CUE_Y || e.offsetY > CUE_Y + CUE_H) return null;
+  for (let i = cs.length - 1; i >= 0; i--) {
+    const x0 = X(cs[i].at, W), x1 = X(endOf(i), W);
+    if (e.offsetX < x0 - 5 || e.offsetX > x1 + 5) continue;
+    return { i, mode: e.offsetX <= x0 + 6 ? 'start' : e.offsetX >= x1 - 6 ? 'end' : 'move' };
+  }
+  return null;
+}
 tl.addEventListener('mousedown', (e) => {
   if (!song) return;
-  const W = tl.clientWidth, t = T(e.offsetX, W), cs = cues();
-  if (e.offsetY >= CUE_Y && e.offsetY <= CUE_Y + CUE_H) {
-    for (let i = cs.length - 1; i >= 0; i--) {
-      const x0 = X(cs[i].at, W), x1 = X(cs[i + 1] ? cs[i + 1].at : song.show.durMs, W);
-      if (e.offsetX >= x0 - 4 && e.offsetX <= x1) {
-        sel = i; panel();
-        if (e.offsetX <= x0 + 8) { snapshot(); drag = { i, q: cs[i] }; }
-        return;
-      }
-    }
+  const W = tl.clientWidth, t = T(e.offsetX, W), h = hit(e);
+  if (h) {
+    const cs = cues(), q = cs[h.i];
+    snapshot(); sel = h.i; panel();
+    q.end = endOf(h.i);   // 終わりを固定してから動かす
+    drag = { q, mode: h.mode, off: t - q.at, len: q.end - q.at, lo: h.i > 0 ? endOf(h.i - 1) : -Infinity, hi: cs[h.i + 1] ? cs[h.i + 1].at : song.show.durMs };
+    return;
   }
   seekSong(t);
 });
-addEventListener('mousemove', (e) => { if (!drag) return; const r = tl.getBoundingClientRect(); drag.q.at = snap(T(e.clientX - r.left, tl.clientWidth)); });
+tl.addEventListener('mousemove', (e) => { if (drag || !song) return; const h = hit(e); tl.style.cursor = !h ? 'crosshair' : h.mode === 'move' ? 'grab' : 'ew-resize'; });
+addEventListener('mousemove', (e) => {
+  if (!drag) return;
+  const r = tl.getBoundingClientRect(), t = T(e.clientX - r.left, tl.clientWidth), q = drag.q, MIN = 50;
+  if (drag.mode === 'move') {
+    let a = snap(t - drag.off);
+    a = Math.max(drag.lo === -Infinity ? 0 : drag.lo, Math.min(drag.hi - drag.len, a));
+    q.at = Math.round(a); q.end = Math.round(a + drag.len);
+  } else if (drag.mode === 'start') q.at = Math.round(Math.max(drag.lo === -Infinity ? 0 : drag.lo, Math.min(q.end - MIN, snap(t))));
+  else q.end = Math.round(Math.min(drag.hi, Math.max(q.at + MIN, snap(t))));
+  panel();
+});
 addEventListener('mouseup', () => { if (drag) { changed(); sel = cues().indexOf(drag.q); panel(); drag = null; } });
 
 const fmt = (ms) => { const s = Math.max(0, ms) / 1000, m = Math.floor(s / 60); return m + ':' + (s - m * 60).toFixed(2).padStart(5, '0'); };
@@ -214,13 +241,13 @@ function drawTimeline() {
   // キュー
   const cs = cues();
   cs.forEach((q, i) => {
-    const a = X(q.at, W), b = X(cs[i + 1] ? cs[i + 1].at : sh.durMs, W);
+    const a = X(q.at, W), b = X(endOf(i), W);
     if (b < 0 || a > W) return;
     tctx.fillStyle = q.fx === 'solid' || q.fx === 'fade' ? (q.c1 || '#fff') : FXC[q.fx] || '#888'; tctx.globalAlpha = 0.85; tctx.fillRect(a, CUE_Y, Math.max(2, b - a - 1), CUE_H); tctx.globalAlpha = 1;
     tctx.fillStyle = q.c1 || '#fff'; tctx.fillRect(a, CUE_Y + CUE_H - 8, Math.max(2, (b - a) / 2), 8); tctx.fillStyle = q.c2 || '#000'; tctx.fillRect(a + (b - a) / 2, CUE_Y + CUE_H - 8, Math.max(2, (b - a) / 2 - 1), 8);
     tctx.fillStyle = '#000'; tctx.font = '600 12px system-ui'; tctx.fillText(SPFx.FX[q.fx] + (q.rate && q.rate !== 1 ? ' ' + q.rate : ''), a + 4, CUE_Y + 18);
     if (i === sel) { tctx.strokeStyle = '#fff'; tctx.lineWidth = 2; tctx.strokeRect(a + 1, CUE_Y - 2, Math.max(2, b - a - 2), CUE_H + 4); tctx.lineWidth = 1; }
-    tctx.fillStyle = '#fff'; tctx.fillRect(a, CUE_Y - 4, 2, CUE_H + 8);
+    tctx.fillStyle = '#fff'; tctx.fillRect(a, CUE_Y - 4, 2, CUE_H + 8); tctx.fillStyle = 'rgba(255,255,255,.6)'; tctx.fillRect(b - 2, CUE_Y, 2, CUE_H);
   });
   if (!cs.length) { tctx.fillStyle = 'rgba(255,255,255,.5)'; tctx.font = '13px system-ui'; tctx.fillText('キューがありません(自動の演出)。A で再生位置に追加', 10, CUE_Y + 30); }
   // 再生位置

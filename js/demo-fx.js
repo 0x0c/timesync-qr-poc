@@ -217,7 +217,7 @@
    *   5〜8秒: 光の波が位置1→N へ流れる×2(自分の番で音、位置ごとに音程が上がる)
    *   8〜10秒: 位置ごとに色相をずらした虹が流れる
    * t: 周期内の経過ms, p: 位置(1〜n), n: 台数 */
-  /* 手で作った演出(キュー): show.cues = [{ at: 曲の鳴り始めからの ms, fx, c1, c2, rate }](at の順)。次のキューまで続く。全台が同じ表示。
+  /* 手で作った演出(キュー): show.cues = [{ at: 曲の鳴り始めからの ms, end, fx, c1, c2, rate }](at の順)。end まで(なければ次のキューまで)続き、end から次のキューまでは消灯。全台が同じ表示。
    * エディタ(editor.html)で作る。rate は拍の数(0.25 = 16分, 0.5 = 8分, 1 = 4分, 2 = 2拍, 4 = 1小節 …)
    *   solid: c1 一色 / fade: c1 → c2(キューの長さで) / pulse: rate 拍ごとに c1 で光って c2 へ消える / strobe: rate 拍ごとに c1 と c2 を点滅
    *   breath: rate 拍で c2 ↔ c1 をゆっくり往復 / rainbow: rate 拍で色相が一周 / rings: rate 拍ごとに輪が広がる(c1 の輪、c2 の背景)
@@ -230,7 +230,8 @@
   function cueScene(show, t) {
     const cues = show.cues, i = cueAt(show, t);
     if (i < 0) return { part: 'song', bg: '#000000' };
-    const q = cues[i], end = i + 1 < cues.length ? cues[i + 1].at : show.durMs, c1 = q.c1 || '#ffffff', c2 = q.c2 || '#000000';
+    const q = cues[i], end = q.end != null ? q.end : i + 1 < cues.length ? cues[i + 1].at : show.durMs, c1 = q.c1 || '#ffffff', c2 = q.c2 || '#000000';
+    if (t >= end) return { part: 'song', bg: '#000000' };   // キューの終わり(end)から次のキューまでは消灯
     const beat = 60000 / show.bpm, per = Math.max(20, beat * (q.rate || 1));
     // 拍の位置: 解析した拍の時刻から(テンポの揺れに合わせる)。rate が1拍未満なら拍の間を等分
     const bi = last(show.beats, t), b0 = bi >= 0 ? show.beats[bi] : 0, bl = bi >= 0 && bi + 1 < show.beats.length ? show.beats[bi + 1] - b0 : beat;
@@ -368,5 +369,5 @@
     cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  window.SPFx = { FX, cueScene, nextChange: (rel) => { if (song) { const ts = rel + ((song.tpl && song.tpl.offsetMs) || 0), cs = song.show.cues; if (cs && cs.length) { const nx = cs.find((q) => q.at > ts); return nx ? nx.at - ts : null; } return songNext(song.show, ts); } const t = ((rel % CYCLE) + CYCLE) % CYCLE; return [3000, 5000, 8000, CYCLE].find((v) => v > t) - t; }, CYCLE, SHOW_MS, showLen, setSong, song: () => song, songScene, scene, phase, Beeper, drawCountdown, drawSweep, drawPhone, fitCanvas };
+  window.SPFx = { FX, cueScene, nextChange: (rel) => { if (song) { const ts = rel + ((song.tpl && song.tpl.offsetMs) || 0), cs = song.show.cues; if (cs && cs.length) { const c = cs.flatMap((q) => (q.end != null ? [q.at, q.end] : [q.at])).filter((v) => v > ts); return c.length ? Math.min(...c) - ts : null; } return songNext(song.show, ts); } const t = ((rel % CYCLE) + CYCLE) % CYCLE; return [3000, 5000, 8000, CYCLE].find((v) => v > t) - t; }, CYCLE, SHOW_MS, showLen, setSong, song: () => song, songScene, scene, phase, Beeper, drawCountdown, drawSweep, drawPhone, fitCanvas };
 })();
