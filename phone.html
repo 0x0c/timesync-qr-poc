@@ -29,7 +29,7 @@
   #relayBox{display:flex;flex-direction:column;gap:8px;padding:10px;background:#121a33;border-radius:8px}
   #relay{position:fixed;inset:0;z-index:7;background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
     padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));box-sizing:border-box;text-align:center;font-size:15px}
-  #relayQr{image-rendering:pixelated;width:min(94vw,68vh);height:min(94vw,68vh)}
+  #relayQr{image-rendering:pixelated;--ar:1;width:min(94vw,calc(68vh * var(--ar)));height:auto}
   #relay small{opacity:.7}
   #relayClose{background:#333}
   [hidden]{display:none!important}
@@ -67,8 +67,9 @@
   </div>
   <div id="relayBox" hidden>
     <b>ほかのスマホを同期させる</b>
+    <label>コード <select id="relayCode" class="sub"></select></label>
     <button id="relayBtn">このスマホに同期用QRを表示</button>
-    <small style="opacity:.7">マスターの代わりに、このスマホの画面を撮って同期できます(ショー開始時刻と長さも引き継ぎます)。まだページを開いていない人には、QR画面の「ページのQRに切り替え」で phone.html のQRを見せられます。中継するたびに誤差が積み重なるので、できるだけマスターから直接(1段目)か、1段目のスマホから(2段目)同期してください。</small>
+    <small style="opacity:.7">マスターの代わりに、このスマホの画面を撮って同期できます(ショー開始時刻と長さも引き継ぎます)。「コード」はマスターの「コード」と同じ選択肢で、既定は独自方式です(読む側のスマホは自動で判別します。Data Matrix は読む側が zxing-wasm のときだけ読めます)。まだページを開いていない人には、QR画面の「ページのQRに切り替え」で phone.html のQRを見せられます。中継するたびに誤差が積み重なるので、できるだけマスターから直接(1段目)か、1段目のスマホから(2段目)同期してください。</small>
   </div>
   <pre id="log"></pre>
   <div class="row" style="align-items:center"><button id="hardReload" class="sub">最新版に更新(キャッシュを消して再読み込み)</button><a href="master.html" style="color:#8bf">マスター画面(master.html)へ</a></div>
@@ -86,7 +87,7 @@
  * GitHub Pages はデプロイごとに Last-Modified が変わるので、それを ?v= に付けて読み込む。 */
 (function () {
   const v = Date.parse(document.lastModified) || Date.now();
-  const files = ['vendor/jsQR.js', 'vendor/qrcode.js', 'vendor/zxing-wasm/reader.js', 'js/zx.js', 'js/qrdraw.js', 'js/common.js', 'js/gray.js', 'js/phone.js', 'js/demo-fx.js', 'js/demo.js', 'js/relay.js', 'js/reload.js'];
+  const files = ['vendor/jsQR.js', 'vendor/qrcode.js', 'vendor/zxing-wasm/full.js', 'js/zx.js', 'js/qrdraw.js', 'js/common.js', 'js/gray.js', 'js/codegen.js', 'js/phone.js', 'js/demo-fx.js', 'js/demo.js', 'js/relay.js', 'js/reload.js'];
   (function next(i) {
     if (i >= files.length) return;
     const s = document.createElement('script');
