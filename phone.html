@@ -76,11 +76,16 @@
     <small style="opacity:.7">同期した端末を左から順に並べ、位置を1, 2, 3…と選んでください。ショー開始時刻Tになると自動でショー画面(30秒)が出ます。全画面にしたいときや音を鳴らしたいときは、Tの前にこのボタンを押してください。</small>
   </div>
   <div id="goBox" hidden>
-    <b>音の合図(Go / Stop)</b>
+    <b>音の合図(Go / Stop・曲の冒頭)</b>
     <button id="goListen">マイクで合図を聞く</button>
     <div class="row" style="align-items:center"><span>入力</span><meter id="goLevel" min="0" max="0.3" value="0" style="flex:1"></meter></div>
     <div id="goInfo" style="font-size:14px"></div>
-    <small style="opacity:.7">マスターが「音で開始」のときは、マスターのチャイムを聞いて始まり・止まります。Go はド・ミ・ソ・ド → ド・ソ・ミ・ド(その5秒後に開始)、Stop はソ・ド・ソ・ド → ド・ミ・ド・ミ(その3秒後に停止)。開始・停止の時刻はQRで合わせた時計で数えるので、音が届く遅れはずれになりません。「音の合図も聞く」がオン(既定)なら、同期を始めるときにマイクもオンにします(マイクの許可が出ます)。スピーカーから離れすぎたり、周りがうるさいと聞き取れないことがあります(Go を聞き逃しても「再同期」でQRを読み直せば開始時刻を受け取れます)。マイクを使っている間は、機種によってショーの音が小さくなることがあります。</small>
+    <label><input type="checkbox" id="musicOn" checked> 曲の冒頭でも開始する</label>
+    <div style="font-size:14px">曲: <span id="musicName">読み込み中…</span></div>
+    <div class="row" style="align-items:center"><span>一致</span><meter id="musicScore" min="0" max="1" low="0.4" high="0.6" optimum="1" value="0" style="flex:1"></meter></div>
+    <div id="musicInfo" style="font-size:14px"></div>
+    <small style="opacity:.7">マスターが「音で開始」のときは、マスターのチャイムを聞いて始まり・止まります。Go はド・ミ・ソ・ド → ド・ソ・ミ・ド(その5秒後に開始)、Stop はソ・ド・ソ・ド → ド・ミ・ド・ミ(その3秒後に停止)。開始・停止の時刻はQRで合わせた時計で数えるので、音が届く遅れはずれになりません。「音の合図も聞く」がオン(既定)なら、同期を始めるときにマイクもオンにします(マイクの許可が出ます)。スピーカーから離れすぎたり、周りがうるさいと聞き取れないことがあります(Go を聞き逃しても「再同期」でQRを読み直せば開始時刻を受け取れます)。マイクを使っている間は、機種によってショーの音が小さくなることがあります。<br>
+      「曲の冒頭でも開始する」(既定オン): 決まった曲(上の「曲」)が会場で流れ始めると、冒頭の数秒を聞き分けて、曲が鳴り始めた時刻をショー開始にします。聞き分けられるのは冒頭を聞き終えたところなので、ショーは数秒たったところから途中で合流します(時刻は QR で合わせた時計で数えるので、ほかのスマホとそろいます)。ショー開始時刻が決まっている間(ショー中)は、同じ曲が流れても始め直しません。</small>
   </div>
   <div id="relayBox" hidden>
     <b>ほかのスマホを同期させる</b>
@@ -104,7 +109,7 @@
  * GitHub Pages はデプロイごとに Last-Modified が変わるので、それを ?v= に付けて読み込む。 */
 (function () {
   const v = Date.parse(document.lastModified) || Date.now();
-  const files = ['vendor/jsQR.js', 'vendor/qrcode.js', 'vendor/zxing-wasm/full.js', 'js/zx.js', 'js/qrdraw.js', 'js/common.js', 'js/gray.js', 'js/codegen.js', 'js/zoom.js', 'js/scan.js', 'js/phone.js', 'js/demo-fx.js', 'js/demo.js', 'js/gosound.js', 'js/phone-go.js', 'js/relay.js', 'js/reload.js'];
+  const files = ['vendor/jsQR.js', 'vendor/qrcode.js', 'vendor/zxing-wasm/full.js', 'js/zx.js', 'js/qrdraw.js', 'js/common.js', 'js/gray.js', 'js/codegen.js', 'js/zoom.js', 'js/scan.js', 'js/phone.js', 'js/demo-fx.js', 'js/demo.js', 'js/gosound.js', 'js/musiccue.js', 'js/phone-music.js', 'js/phone-go.js', 'js/relay.js', 'js/reload.js'];
   (function next(i) {
     if (i >= files.length) return;
     const s = document.createElement('script');

@@ -5,11 +5,12 @@
 <script>
 const Q = new URLSearchParams(location.search);
 const GAIN = +(Q.get('gain') || 0.3), NOISE = +(Q.get('noise') || 0.02), LAG = +(Q.get('lag') || 0.15);   // 届く音の大きさ(倍)・雑音(振幅)・届くまでの遅れ(秒)
-localStorage.removeItem('startMode');   // 既定(音で開始)のまま localStorage.setItem('decoder', 'zxing'); localStorage.setItem('syncMode', 'quick');
+if (Q.get('mode')) localStorage.setItem('startMode', Q.get('mode')); else localStorage.removeItem('startMode');   // 既定(音で開始)のまま。mode=music で「曲で開始」 localStorage.setItem('decoder', 'zxing'); localStorage.setItem('syncMode', 'quick');
 window.go = async () => {
   const m = document.getElementById('m'), p = document.getElementById('p');
   const load = (f, u) => new Promise((r) => { f.onload = r; f.src = u; });
-  await load(m, '../master.html'); await load(p, '../phone.html');
+  const qs = Q.get('songs') ? '?songs=' + Q.get('songs') : '';
+  await load(m, '../master.html' + qs); await load(p, '../phone.html' + qs);
   const pw = p.contentWindow;
   let ac = null, dest = null;
   function mic() {
@@ -22,14 +23,20 @@ window.go = async () => {
   }
   pw.navigator.mediaDevices.getUserMedia = async (c) => (c && c.audio ? mic() : m.contentDocument.getElementById('qr').captureStream(30));
   pw.navigator.mediaDevices.enumerateDevices = async () => [];
-  window.heard = [];   // スマホのマイクにチャイムが届く時刻(phone の performance.now)
+  const musicSrc = [];
+  window.stopMusic = () => { musicSrc.splice(0).forEach((s) => { try { s.stop(); } catch (e) { /* 無視 */ } }); };   // 流し込んだテスト曲を止める
+  window.heard = []; window.musicHeard = [];   // スマホのマイクにチャイムが届く時刻(phone の performance.now)
   // マスターが inSec 秒後に鳴らすチャイムを、届くまで LAG 秒遅らせてスマホのマイクに流す
-  m.contentWindow.SPGo.tap = (w, rate, inSec) => {
+  // 曲で開始のテスト曲(SPMusic.playTest)も同じようにスマホのマイクへ
+  m.contentWindow.SPMusic.tap = (w, rate, inSec) => m.contentWindow.SPGo.tap(w, rate, inSec, true);
+  m.contentWindow.SPGo.tap = (w, rate, inSec, isMusic) => {
     if (!ac) return;
     const buf = ac.createBuffer(1, w.length, rate); buf.getChannelData(0).set(w);
     const g = ac.createGain(); g.gain.value = GAIN; g.connect(dest);
     const s = ac.createBufferSource(); s.buffer = buf; s.connect(g); s.start(ac.currentTime + inSec + LAG);
-    window.heard.push(pw.performance.now() + (inSec + LAG) * 1000);
+    // 曲なら、鳴り始めがスマホのマイクに届く時刻(phone の performance.now)
+    if (isMusic) { musicSrc.push(s); window.musicHeard.push(pw.performance.now() + (inSec + LAG) * 1000 + m.contentWindow.SPMusic.onsetIndex(w, rate) / rate * 1000); }
+    if (!isMusic) window.heard.push(pw.performance.now() + (inSec + LAG) * 1000);
   };
 };
 </script></body></html>

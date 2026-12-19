@@ -14,7 +14,7 @@
   #ui.min > :not(#uiMin){display:none}
   #ui.min #uiMin{display:inline-block;margin:0}
   /* 開始方法: 時間指定(.mTime だけ出す) / 音で開始(.mSound だけ出す。最小化していても「Go」ボタンを出す) */
-  body.hold .mTime, body:not(.hold) .mSound{display:none!important}
+  body.hold .mTime, body:not(.hold) .mSound, body:not(.music) .mMusic{display:none!important}
   #goMin,#stopMin{display:none;color:#fff;border:0;border-radius:6px;font-weight:700}
   #goMin{background:#1a8f3c} #stopMin{background:#c22}
   body.hold #ui.min #goMin, body.hold #ui.min #stopMin{display:inline-block;margin:0 0 0 4px}
@@ -35,11 +35,15 @@
   <button id="uiMin" title="設定を開く(H)">⚙ 設定</button><button id="goMin" title="音でGoの合図を送る(G)">Go(音)</button><button id="stopMin" title="音でStopの合図を送る(S)">Stop(音)</button>
   <div class="row"><b>マスター(ステージのスクリーン役)</b><button id="uiMinimize">最小化(H)</button></div>
   <div id="clock" style="white-space:pre-line">ショー時刻: -</div>
-  <div class="row">開始方法 <select id="startMode"><option value="sound">音で開始(ボタンで鳴らす)</option><option value="time">時間指定</option></select></div>
+  <div class="row">開始方法 <select id="startMode"><option value="sound">音で開始(ボタンで鳴らす)</option><option value="music">曲で開始(曲の冒頭を聞いて開始)</option><option value="time">時間指定</option></select></div>
   <div class="row"><span class="mTime">ショー開始まで <input id="sec" type="number" value="5" min="1"> 秒</span> <button id="setT">QR表示開始</button></div>
   <div class="row">ショーの長さ <select id="showLen"><option value="loop" selected>無限ループ</option><option value="30">30秒</option></select></div>
   <div id="tinfo"><small>QRを準備しています</small></div>
   <div class="row mSound"><button id="goBtn">Go(音)</button><button id="stopBtn">Stop(音)</button> 音量 <input id="goVol" type="range" min="5" max="100" value="70" style="width:5em"></div>
+  <div class="mMusic">曲: <span id="musicName">読み込み中…</span></div>
+  <div class="row mMusic"><select id="musicPick" title="鳴らすテスト曲"></select><button id="musicTest" title="選んだテスト曲を鳴らす(本番の音源の代わりの試験用)">テスト曲を鳴らす</button><button id="musicMic">マイクで曲を聞く</button>
+    <meter id="musicScore" min="0" max="1" low="0.4" high="0.6" optimum="1" value="0" style="width:5em"></meter></div>
+  <div id="musicInfo" class="mMusic"><small>スマホが会場の曲の冒頭を聞き分けて、曲の鳴り始めをショー開始にします(マスターは T を決めずに待ちます)。</small></div>
   <div id="goInfo" class="mSound"><small>ショー開始Tを決めずに(QRには「未設定」を載せて)待ちます。「Go(音)」かGキーでチャイムを鳴らし、その5秒後に開始。「Stop(音)」かSキーで別のチャイムを鳴らし、その3秒後に止めます(Go待ちに戻る)。</small></div>
   <div class="row"><button id="toggle">QRを隠す</button><button id="fs">全画面</button></div>
   <div class="row">台数 <input id="demoN" type="number" value="3" min="1" max="12"> 小窓 <input id="demoPip" type="number" value="1" min="1" max="12">台目 <label><input id="demoSound" type="checkbox" style="width:auto"> 音</label></div>
@@ -49,14 +53,15 @@
   <small>ページを開いた時点でQRを出し始め(この設定パネルは最小化した状態で始まります。右上の「⚙ 設定」かHキーで開きます)。既定の開始方法「音で開始」では、ショーは自動では始まらず「Go(音)」を待ちます。「時間指定」では、その時点から指定秒後をショー開始Tとして QR に載せます。
   T から止めるまで(既定の「無限ループ」。「30秒」なら30秒間)、スマホのデモ映像を流します。ショーの長さや「ショー開始まで」の秒数を変えたら「QR表示をやり直す」を押すと、Tを決め直してその設定で出し直します。
   「コード」は同期用に出すコードの種類です(既定は独自方式の Data Matrix 土台。読み取りが jsQR のスマホでは読めないので、そのときは QR 土台を選んでください。スマホは自動で判別します)。独自方式は露光中に切り替わったフレームでも読めます。Data Matrix と 独自(Data Matrix+Grayカウンタ) はスマホ側で zxing-wasm を選んでいるときだけ読めます(シミュレーションでは、小さく・斜めに写ったときは Data Matrix 土台のほうが読めました)。「QRを隠す」と演出を大きく出し、スマホの画面を小窓で表示します。
-  「開始方法」: 既定の「音で開始」はTを決めずに待ち(自動では始まりません)、「Go(音)」ボタン(かGキー)でチャイム(ド・ミ・ソ・ド → ド・ソ・ミ・ド)を鳴らして始め、「Stop(音)」(かSキー)で別のチャイム(ソ・ド・ソ・ド → ド・ミ・ド・ミ)を鳴らして止めます。チャイムはショー時刻のちょうど1秒刻みに鳴らすので、押してから鳴るまで最大1秒待ちます。スマホは聞こえた時刻から開始・停止の時刻を求め、QRで合わせた時計で数えるので、音が届くまでの時間はずれになりません。「時間指定」は上のとおり、指定秒後に自動で始めます。開始方法を切り替えると、その方法でQR表示をやり直します。</small>
+  「開始方法」: 既定の「音で開始」はTを決めずに待ち(自動では始まりません)、「Go(音)」ボタン(かGキー)でチャイム(ド・ミ・ソ・ド → ド・ソ・ミ・ド)を鳴らして始め、「Stop(音)」(かSキー)で別のチャイム(ソ・ド・ソ・ド → ド・ミ・ド・ミ)を鳴らして止めます。チャイムはショー時刻のちょうど1秒刻みに鳴らすので、押してから鳴るまで最大1秒待ちます。スマホは聞こえた時刻から開始・停止の時刻を求め、QRで合わせた時計で数えるので、音が届くまでの時間はずれになりません。「時間指定」は上のとおり、指定秒後に自動で始めます。
+  「曲で開始」は、決まった曲(music/ に入れた曲。複数可)のどれかが会場で流れ始めると、各スマホがマイクで冒頭の数秒を聞き分け、曲が鳴り始めた時刻(QRで合わせた時計)をショー開始にし、その曲の演出(拍・小節・盛り上がり・区切りに合わせた光)を流します。曲が終わると次の曲を待ちます。マスターはTを決めずに待ち、「マイクで曲を聞く」をオンにしておくと、マスターも曲を聞き分けてTをQRに載せます(あとから同期するスマホ用)。「テスト曲を鳴らす」は選んだ仮の曲(合成音)を鳴らし、鳴り始めをTとしてQRにも載せます。Go/Stop のチャイムも使えます(Stop で止めると、また曲を待ちます)。開始方法を切り替えると、その方法でQR表示をやり直します。</small>
 </div>
 <script>
 /* キャッシュ対策: HTMLだけ新しく、JSはブラウザに残った古い版、という食い違いを防ぐ。
  * GitHub Pages はデプロイごとに Last-Modified が変わるので、それを ?v= に付けて読み込む。 */
 (function () {
   const v = Date.parse(document.lastModified) || Date.now();
-  const files = ['vendor/qrcode.js', 'vendor/zxing-wasm/full.js', 'js/zx.js', 'js/qrdraw.js', 'js/common.js', 'js/gray.js', 'js/codegen.js', 'js/demo-fx.js', 'js/gosound.js', 'js/master-demo.js', 'js/master.js', 'js/reload.js'];
+  const files = ['vendor/qrcode.js', 'vendor/zxing-wasm/full.js', 'js/zx.js', 'js/qrdraw.js', 'js/common.js', 'js/gray.js', 'js/codegen.js', 'js/demo-fx.js', 'js/gosound.js', 'js/musiccue.js', 'js/master-demo.js', 'js/master.js', 'js/reload.js'];
   (function next(i) {
     if (i >= files.length) return;
     const s = document.createElement('script');
