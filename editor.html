@@ -56,14 +56,16 @@
       <button id="gReset">解析した拍に戻す</button>
       <span class="hint">拍の区切りは保存する JSON に入り、スマホの演出の拍(パルスや点滅の速さ)にも使われます。小節頭は1拍ずつずらせます。</span>
     </div>
-    <div class="hint">Space または K: 再生/停止(どこでも) ・ ←→: 1拍 (Shift: 1小節) ・ A: 再生位置にキューを追加(右の演出ボタンをタイムラインへドラッグしても追加) ・ Esc/関係ない所をクリック: 選択を外す ・ Delete: 選んだキューを消す ・ 1〜9,0: 選んだキューの演出 ・ C/V: コピー/再生位置に貼り付け ・ Z: 元に戻す ・ T: タップでテンポ ・ タイムライン: クリックで移動、キューをクリックで選ぶ、キューの中をドラッグで動かす、左端・右端をドラッグで伸び縮み(前後のキューとは重ならない。すき間は消灯)、ホイールで拡大、Shift+ホイールで横移動</div>
+    <div class="hint">Space または K: 再生/停止(どこでも) ・ ←→: 1拍 (Shift: 1小節) ・ A: 再生位置にキューを追加(右の演出ボタンをタイムラインへドラッグしても追加) ・ Esc/関係ない所をクリック: 選択を外す ・ Delete: 選んだキューを消す ・ 1〜9,0: 選んだキューの演出 ・ C/V: コピー/再生位置に貼り付け ・ Z: 元に戻す ・ T: タップでテンポ ・ P: 仮置き(タイミングだけ。「仮を自動で決める」で演出・色・速さを入れる。手で直すと仮が外れる。右の「曲の場所」でサビなどを付けると、それに合わせて決める) ・ タイムライン: クリックで移動、キューをクリックで選ぶ、キューの中をドラッグで動かす、左端・右端をドラッグで伸び縮み(前後のキューとは重ならない。すき間は消灯)、ホイールで拡大、Shift+ホイールで横移動</div>
   </div>
   <canvas id="phone"></canvas>
   <div id="panel">
     <b>選んだキュー</b>
     <div id="sel" class="hint">キューを選んでください(A で追加)</div>
     <div id="fxBtns"></div>
+    <button id="tbdBtn" draggable="true" title="タイミングだけ決めて、演出は「仮を自動で決める」で埋める。タイムラインへドラッグでも置ける">仮置き(P)</button>
     <div id="cueOpts" hidden style="display:flex;flex-direction:column;gap:8px">
+    <label title="仮を自動で決めるときに使う">曲の場所 <select id="qRole"><option value="">(なし: 盛り上がりで決める)</option><option value="intro">イントロ</option><option value="verse">Aメロ</option><option value="pre">Bメロ</option><option value="chorus">サビ</option><option value="last">最後のサビ</option><option value="bridge">Cメロ</option><option value="inter">間奏</option><option value="outro">アウトロ</option></select></label>
     <label>色1 <input type="color" id="c1" value="#ffffff"></label>
     <label>色2 <input type="color" id="c2" value="#000000"></label>
     <label>速さの単位 <select id="unit"><option value="beat">拍</option><option value="bar">小節</option><option value="bpm">BPM</option></select></label>
@@ -75,6 +77,8 @@
     <hr style="border-color:#2b3558;width:100%">
     <b>全体</b>
     <div id="stat" class="hint"></div>
+    <button id="autoFill" title="仮置きのキューに、曲の盛り上がり・構成(サビなど)・長さから演出・色・速さを入れる">仮を自動で決める</button>
+    <button id="autoAgain" title="仮のキューを別の案で決め直す(手で直したキューはそのまま)">仮を別の案で決め直す</button>
     <button id="clear">キューを全部消す(自動の演出に戻す)</button>
   </div>
 </div>
@@ -202,6 +206,7 @@ document.querySelectorAll('[data-n]').forEach((b) => { b.onclick = () => { $('on
 
 // ---------- キューの操作 ----------
 function add(at, fx) {
+  if (fx === 'tbd') { add(at); const q = cues()[sel]; if (q) { q.auto = 1; q.fx = 'black'; q.c1 = '#ffffff'; q.c2 = '#000000'; q.rate = 1; delete q.unit; delete q.bpm; changed(); panel(); } return; }
   if (!song) return;
   snapshot();
   const cs = cues(), a = snap(at), pi = cs.map((q) => q.at <= a).lastIndexOf(true), prev = cs[pi], next = cs[pi + 1];
@@ -211,30 +216,78 @@ function add(at, fx) {
   const q = Object.assign(prev ? Object.assign({}, prev) : { fx: 'pulse', c1: '#ffffff', c2: '#000000', rate: 1 }, { at: a, end: Math.max(end, a + 50) }, fx ? { fx } : {});
   cs.push(q); changed(); sel = cues().indexOf(q); panel();
 }
+// 手で演出・色・速さを変えたら、そのキューは仮ではなくなる
+const setOwn = (f) => setSel((q) => { f(q); delete q.auto; });
 function setSel(f) { const q = cues()[sel]; if (!q) return; snapshot(); f(q); changed(); sel = cues().indexOf(q); panel(); }
-FXK.forEach((k, i) => { const b = document.createElement('button'); b.textContent = (i < 10 ? ((i + 1) % 10) + ' ' : '') + SPFx.FX[k]; b.dataset.fx = k; b.onclick = () => setSel((q) => { q.fx = k; });
+FXK.forEach((k, i) => { const b = document.createElement('button'); b.textContent = (i < 10 ? ((i + 1) % 10) + ' ' : '') + SPFx.FX[k]; b.dataset.fx = k; b.onclick = () => setOwn((q) => { q.fx = k; });
   // タイムラインへドラッグ&ドロップで、その位置にこの演出のキューを追加
   b.draggable = true; b.title = 'タイムラインへドラッグで追加'; b.ondragstart = (e) => { e.dataTransfer.setData('text/x-fx', k); e.dataTransfer.effectAllowed = 'copy'; };
   $('fxBtns').appendChild(b); });
-$('c1').oninput = () => setSel((q) => { q.c1 = $('c1').value; });
-$('c2').oninput = () => setSel((q) => { q.c2 = $('c2').value; });
-$('rate').onchange = () => setSel((q) => { q.rate = +$('rate').value; });
+$('c1').oninput = () => setOwn((q) => { q.c1 = $('c1').value; });
+$('c2').oninput = () => setOwn((q) => { q.c2 = $('c2').value; });
+$('rate').onchange = () => setOwn((q) => { q.rate = +$('rate').value; });
 // 速さの選択肢は単位ごとに切り替える(拍なら拍だけ、小節なら小節だけ)
 const RATES = { beat: [[0.25, '1/4 拍(16分)'], [0.5, '1/2 拍(8分)'], [1, '1 拍'], [2, '2 拍'], [3, '3 拍']], bar: [[1, '1 小節'], [2, '2 小節'], [4, '4 小節'], [8, '8 小節']] };
 function rateOpts(u, v) { $('rate').innerHTML = RATES[u].map(([x, l]) => '<option value="' + x + '">' + l + '</option>').join(''); $('rate').value = String(v); if ($('rate').selectedIndex < 0) $('rate').value = '1'; }
 // 単位: 拍/小節 は曲の拍・小節に合わせて rate 拍(小節)ごと。BPM は指定した BPM で1拍に1回(曲の拍は使わない)
-$('unit').onchange = () => setSel((q) => {
+$('unit').onchange = () => setOwn((q) => {
   const u = $('unit').value, meter = (song.show.grid && song.show.grid.meter) || 4, old = q.unit === 'bar' ? (q.rate || 1) * meter : q.unit === 'bpm' ? 1 : (q.rate || 1);
   if (u === 'bpm') { q.unit = 'bpm'; q.rate = 1; if (!q.bpm) q.bpm = +song.show.bpm.toFixed(1); }
   else if (u === 'bar') { q.unit = 'bar'; delete q.bpm; q.rate = [1, 2, 4, 8].find((x) => x * meter >= old) || 1; }
   else { delete q.unit; delete q.bpm; q.rate = Math.min(3, old); if (![0.25, 0.5, 1, 2, 3].includes(q.rate)) q.rate = 1; }
 });
-$('qBpmSong').onclick = () => setSel((q) => { q.unit = 'bpm'; q.rate = 1; q.bpm = +song.show.bpm.toFixed(1); $('qBpm').value = q.bpm; });
-$('qBpm').oninput = $('qBpm').onchange = () => setSel((q) => { const b = +$('qBpm').value; if (b >= 20 && b <= 400) { q.unit = 'bpm'; q.rate = 1; q.bpm = b; } });
+$('qBpmSong').onclick = () => setOwn((q) => { q.unit = 'bpm'; q.rate = 1; q.bpm = +song.show.bpm.toFixed(1); $('qBpm').value = q.bpm; });
+$('qBpm').oninput = $('qBpm').onchange = () => setOwn((q) => { const b = +$('qBpm').value; if (b >= 20 && b <= 400) { q.unit = 'bpm'; q.rate = 1; q.bpm = b; } });
 // 1拍ずつ動かす(長さはそのまま)
 const shift = (d) => setSel((q) => { const i = cues().indexOf(q), len = endOf(i) - q.at; q.at = stepBeat(q.at, d); q.end = q.at + len; });
 $('prevBeat').onclick = () => shift(-1);
 $('nextBeat').onclick = () => shift(1);
+$('qRole').onchange = () => setSel((q) => { if ($('qRole').value) q.role = $('qRole').value; else delete q.role; });
+$('tbdBtn').onclick = () => add(songT(), 'tbd');
+$('tbdBtn').ondragstart = (e) => { e.dataTransfer.setData('text/x-fx', 'tbd'); e.dataTransfer.effectAllowed = 'copy'; };
+// ---------- 仮のキューを自動で決める ----------
+// 曲の盛り上がり(energy)・その区間の構成(サビなど)・キューの長さ・前のキューとの差から、演出・色・速さを選ぶ。
+// seed を変えると別の案になる。手で直したキュー(auto の印がないもの)は変えない
+let autoSeed = 0;
+function autoFill(seed) {
+  if (!song) return; const sh = song.show, cs = cues(); if (!cs.some((q) => q.auto)) { $('stat').textContent = '仮置きのキューがありません(P か「仮置き」で置けます)'; return; }
+  snapshot();
+  const ev = sh.energy.v, hop = sh.energy.hopMs, E = (a, b) => { let s = 0, n = 0; for (let i = Math.max(0, Math.floor(a / hop)); i < Math.min(ev.length, Math.ceil(b / hop)); i++) { s += ev[i]; n++; } return n ? s / n : 0; };
+  let r = 0x9e3779b9 ^ (seed * 2654435761); const rnd = () => { r ^= r << 13; r ^= r >>> 17; r ^= r << 5; return ((r >>> 0) % 10000) / 10000; };
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  // 構成ごとの色の組(色1, 色2)。同じ構成は同じ系統の色にそろえる
+  const PAL = [['#ff2d55', '#1a0010'], ['#00c8ff', '#001020'], ['#ffd400', '#201000'], ['#a259ff', '#0c0020'], ['#3dff8b', '#001a0a'], ['#ff7a00', '#1a0800'], ['#ffffff', '#000000']];
+  const roleCol = {}; const order = ['chorus', 'verse', 'pre', 'bridge', 'intro', 'inter', 'outro']; const sh0 = Math.floor(rnd() * PAL.length);
+  order.forEach((k, i) => { roleCol[k] = PAL[(sh0 + i) % PAL.length]; });
+  const beat = 60000 / sh.bpm, bar = beat * ((sh.grid && sh.grid.meter) || 4);
+  let prevFx = null, prevE = null;
+  cs.forEach((q, i) => {
+    const end = endOf(i), len = end - q.at, e = E(q.at, end), e0 = E(q.at, q.at + Math.min(len, bar)), e1 = E(Math.max(q.at, end - bar), end);
+    // 曲の場所は手で付けた role を使う(なければ盛り上がりだけで決める)
+    const sec = { role: q.role === 'last' ? 'chorus' : q.role || (e > 60 ? 'chorus' : e < 25 ? 'intro' : 'verse'), last: q.role === 'last' }, role = sec.role, col = roleCol[role] || PAL[6];
+    if (!q.auto) { prevFx = q.fx; prevE = e; return; }
+    const jump = prevE != null ? e - prevE : 0, rise = e1 - e0;
+    let fx, rate = 1, unit, c1 = col[0], c2 = '#000000';
+    if (e < 12 && !q.role) { fx = len > 2 * bar ? 'breath' : 'black'; unit = 'bar'; rate = 2; c1 = mixHex(col[0], '#000000', 0.5); }
+    else if (len < bar * 0.75) { fx = pick(['strobe', 'solid']); rate = 0.25; c1 = '#ffffff'; }
+    else if (role === 'chorus') {
+      fx = pick(sec.last ? ['strobe', 'rainbow', 'rings'] : ['pulse', 'strobe', 'rings', 'stripes', 'rainbow']);
+      rate = fx === 'strobe' ? (sec.last ? 0.5 : 1) : fx === 'rainbow' ? 4 : 1; if (fx === 'rainbow') { unit = 'bar'; rate = 1; }
+      if (jump > 15) { fx = 'strobe'; rate = 0.5; c1 = '#ffffff'; unit = undefined; }
+    } else if (role === 'pre' || (!q.role && rise > 12)) { fx = pick(['pulse', 'wipe', 'fade']); rate = fx === 'pulse' ? 0.5 : 1; if (fx === 'fade') { c2 = '#ffffff'; c1 = col[1]; } if (fx === 'wipe') rate = 2; }
+    else if (role === 'intro' || role === 'outro' || role === 'inter') { fx = pick(['breath', 'fade', 'rings']); unit = 'bar'; rate = fx === 'rings' ? 1 : 2; if (fx === 'fade') { c1 = role === 'outro' ? col[0] : '#000000'; c2 = role === 'outro' ? '#000000' : col[0]; } }
+    else if (role === 'bridge') { fx = pick(['split', 'wipe', 'stripes']); rate = 2; }
+    else { fx = pick(e > 45 ? ['pulse', 'stripes', 'split'] : ['breath', 'pulse', 'stripes']); rate = fx === 'breath' ? 4 : fx === 'split' ? 2 : 1; }
+    if (fx === prevFx && fx !== 'black') { const alt = { pulse: 'stripes', stripes: 'rings', rings: 'pulse', strobe: 'pulse', breath: 'rings', split: 'wipe', wipe: 'split', rainbow: 'strobe', fade: 'breath', solid: 'pulse' }; fx = alt[fx] || fx; unit = fx === 'breath' ? 'bar' : undefined; rate = fx === 'breath' ? 2 : fx === 'pulse' || fx === 'strobe' ? 0.5 : 1; }
+    if (fx === 'rings' && !unit) rate = 1;
+    Object.assign(q, { fx, c1, c2, rate }); delete q.bpm; if (unit) q.unit = unit; else delete q.unit;
+    prevFx = fx; prevE = e;
+  });
+  changed(); panel();
+}
+function mixHex(a, b, k) { const h = (x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16)); const A = h(a), B = h(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * k).toString(16).padStart(2, '0')).join(''); }
+$('autoFill').onclick = () => autoFill(autoSeed);
+$('autoAgain').onclick = () => autoFill(++autoSeed);
 $('del').onclick = () => { if (sel < 0) return; snapshot(); cues().splice(sel, 1); sel = -1; changed(); };
 $('clear').onclick = () => { if (!cues().length || !confirm('キューを全部消しますか?')) return; snapshot(); cues().length = 0; sel = -1; changed(); };
 function panel() {
@@ -244,6 +297,7 @@ function panel() {
   $('cueOpts').hidden = !q;
   if (q) { $('c1').value = q.c1 || '#ffffff'; $('c2').value = q.c2 || '#000000'; { const m = (song.show.grid && song.show.grid.meter) || 4; if (!q.unit && q.rate >= m && q.rate % m === 0) { q.unit = 'bar'; q.rate /= m; } }   // 前の形(小節も拍の数)を直す
     if (q.bpm > 0 && q.unit !== 'bpm') { q.unit = 'bpm'; q.rate = 1; }   // 前の形(拍 + BPM)を直す
+    $('qRole').value = q.role || '';
     const u = q.unit === 'bar' || q.unit === 'bpm' ? q.unit : 'beat'; $('unit').value = u;
     $('rateRow').hidden = u === 'bpm'; $('bpmRow').hidden = u !== 'bpm';
     if (u !== 'bpm') rateOpts(u, q.rate || 1); else if (document.activeElement !== $('qBpm')) $('qBpm').value = q.bpm || ''; }
@@ -273,8 +327,9 @@ addEventListener('keydown', (e) => {
   else if (k === 'ArrowRight' || k === 'ArrowLeft') { e.preventDefault(); seekSong(stepBeat(songT(), k === 'ArrowRight' ? 1 : -1, e.shiftKey ? 'bar' : 'beat')); }
   else if (k === 'a' || k === 'A') add(songT());
   else if (k === 't' || k === 'T') tap();
+  else if (k === 'p' || k === 'P') add(songT(), 'tbd');
   else if (k === 'Delete' || k === 'Backspace') $('del').onclick();
-  else if (/^[0-9]$/.test(k)) { const i = (+k + 9) % 10; if (FXK[i]) setSel((q) => { q.fx = FXK[i]; }); }
+  else if (/^[0-9]$/.test(k)) { const i = (+k + 9) % 10; if (FXK[i]) setOwn((q) => { q.fx = FXK[i]; }); }
   else if (k === 'c') { if (cues()[sel]) clip = Object.assign({}, cues()[sel], { len: endOf(sel) - cues()[sel].at }); }
   else if (k === 'v') { if (clip) { snapshot(); const a = snap(songT()), len = clip.len || barLen() * 4, q = Object.assign({}, clip, { at: a, end: a + len }); delete q.len; cues().push(q); changed(); sel = cues().indexOf(q); panel(); } }
   else if (k === 'Escape') unselect();
@@ -348,8 +403,6 @@ function drawTimeline() {
   if (!v.paused && (t > view.b - (view.b - view.a) * 0.1 || t < view.a)) { const sp = view.b - view.a; view.a = t - sp * 0.2; view.b = view.a + sp; }
   // 曲の鳴り始めより前(動画の前置き)は少し明るく塗る
   { const x0 = Math.max(0, X(minT(), W)), x1 = X(0, W); if (x1 > 0) { tctx.fillStyle = 'rgba(255,255,255,.05)'; tctx.fillRect(x0, 0, x1 - x0, H); tctx.fillStyle = 'rgba(255,255,255,.45)'; tctx.font = '11px system-ui'; if (x1 - x0 > 110) tctx.fillText('曲の鳴り始めより前', x0 + 4, 150); } }
-  // 構成の目安(自動の解析)
-  sh.sections.forEach((q) => { const a = X(q.at, W), b = X(q.end, W); if (b < 0 || a > W) return; tctx.fillStyle = 'rgba(255,255,255,.06)'; tctx.fillRect(a, 0, b - a - 1, 18); tctx.fillStyle = 'rgba(255,255,255,.6)'; tctx.font = '11px system-ui'; tctx.fillText((ROLE[q.role] || q.label) + (q.last ? '★' : ''), a + 3, 13); });
   // 拍・小節
   const px = W / (view.b - view.a);
   beatsX().forEach((b) => { const x = X(b, W); if (x < 0 || x > W || px * 60000 / sh.bpm < 4) return; tctx.fillStyle = 'rgba(255,255,255,.12)'; tctx.fillRect(x, 20, 1, 140); });
@@ -367,6 +420,8 @@ function drawTimeline() {
     tctx.fillStyle = q.fx === 'solid' || q.fx === 'fade' ? (q.c1 || '#fff') : FXC[q.fx] || '#888'; tctx.globalAlpha = 0.85; tctx.fillRect(a, CUE_Y, Math.max(2, b - a - 1), CUE_H); tctx.globalAlpha = 1;
     tctx.fillStyle = q.c1 || '#fff'; tctx.fillRect(a, CUE_Y + CUE_H - 8, Math.max(2, (b - a) / 2), 8); tctx.fillStyle = q.c2 || '#000'; tctx.fillRect(a + (b - a) / 2, CUE_Y + CUE_H - 8, Math.max(2, (b - a) / 2 - 1), 8);
     tctx.fillStyle = '#000'; tctx.font = '600 12px system-ui'; tctx.fillText(SPFx.FX[q.fx] + (q.unit === 'bpm' ? ' ' + q.bpm + 'BPM' : q.unit === 'bar' ? ' ' + (q.rate || 1) + '小節' : q.rate && q.rate !== 1 ? ' ' + q.rate + '拍' : ''), a + 4, CUE_Y + 18);
+    if (q.auto) { tctx.setLineDash([4, 3]); tctx.strokeStyle = '#ffd400'; tctx.strokeRect(a + 0.5, CUE_Y + 0.5, Math.max(2, b - a - 2), CUE_H - 1); tctx.setLineDash([]); tctx.fillStyle = '#ffd400'; tctx.font = '600 11px system-ui'; tctx.fillText('仮', a + 4, CUE_Y + 34); }
+    if (q.role) { tctx.fillStyle = '#fff'; tctx.font = '600 12px system-ui'; tctx.fillText(q.role === 'last' ? '最後のサビ' : ROLE[q.role], a + 4, CUE_Y - 8); }
     if (i === sel) { tctx.strokeStyle = '#fff'; tctx.lineWidth = 2; tctx.strokeRect(a + 1, CUE_Y - 2, Math.max(2, b - a - 2), CUE_H + 4); tctx.lineWidth = 1; }
     tctx.fillStyle = '#fff'; tctx.fillRect(a, CUE_Y - 4, 2, CUE_H + 8); tctx.fillStyle = 'rgba(255,255,255,.6)'; tctx.fillRect(b - 2, CUE_Y, 2, CUE_H);
   });
