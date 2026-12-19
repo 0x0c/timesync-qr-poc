@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PoC 参加ページ(スマホ側)</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b1020;color:#e8eefc;font:16px/1.5 system-ui,sans-serif}
+  #wrap{min-height:100%;display:flex;flex-direction:column;gap:10px;padding:12px;box-sizing:border-box}
+  video{width:100%;max-height:46vh;background:#000;object-fit:contain;border-radius:8px}
+  button,select{font:inherit;padding:10px 14px;border-radius:8px;border:0;background:#2a66f2;color:#fff}
+  button.sub{background:#2b3558}
+  #status{font-size:20px;font-weight:700}
+  pre{margin:0;padding:8px;background:#121a33;border-radius:8px;font-size:12px;white-space:pre-wrap}
+  #flash{position:fixed;inset:0;display:none;z-index:9}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+</style></head><body>
+<div id="wrap">
+  <div id="status">待機中</div>
+  <video id="v" playsinline muted></video>
+  <div class="row">
+    <button id="start">カメラを起動して同期</button>
+    <button id="again" class="sub" hidden>再同期</button>
+    <select id="cam" class="sub"><option value="">背面カメラ(自動)</option></select>
+  </div>
+  <pre id="log"></pre>
+</div>
+<div id="flash"></div>
+<script src="vendor/jsQR.js"></script>
+<script src="js/common.js"></script>
+<script src="js/phone.js"></script>
+</body></html>

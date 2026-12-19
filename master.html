@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PoC マスター画面(ステージ側)</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;color:#ddd;font:14px/1.5 system-ui,sans-serif}
+  #stage{position:fixed;inset:0;display:grid;place-items:center;background:#000}
+  canvas{image-rendering:pixelated;width:min(80vh,80vw);height:min(80vh,80vw);background:#fff}
+  #ui{position:fixed;left:8px;top:8px;background:rgba(0,0,0,.75);padding:8px 10px;border-radius:8px;max-width:340px;z-index:2}
+  #ui.hide{display:none}
+  button,input{font:inherit;padding:4px 8px;margin:2px 0}
+  input{width:4em}
+  .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  small{color:#9ab}
+</style></head><body>
+<div id="stage"><canvas id="qr" width="1" height="1"></canvas></div>
+<div id="ui">
+  <b>マスター(ステージのスクリーン役)</b>
+  <div id="clock">ショー時刻: -</div>
+  <div class="row">開始まで <input id="sec" type="number" value="30" min="5"> 秒 <button id="setT">曲の開始時刻Tを設定</button></div>
+  <div id="tinfo"><small>T: 未設定</small></div>
+  <div class="row"><button id="toggle">QRを隠す</button><button id="fs">全画面</button><button id="hideui">UIを隠す(Hキー)</button></div>
+  <div class="row">QR更新 <input id="fps" type="number" value="15" min="5" max="30"> 回/秒</div>
+  <small>Tを過ぎると、この画面も演出色になります(スマホとの比較撮影用)。</small>
+</div>
+<script src="vendor/qrcode.js"></script>
+<script src="js/common.js"></script>
+<script src="js/master.js"></script>
+</body></html>
