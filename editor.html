@@ -56,7 +56,7 @@
       <button id="gReset">解析した拍に戻す</button>
       <span class="hint">拍の区切りは保存する JSON に入り、スマホの演出の拍(パルスや点滅の速さ)にも使われます。小節頭は1拍ずつずらせます。</span>
     </div>
-    <div class="hint">Space または K: 再生/停止(数を打つ欄の中以外ならどこでも) ・ ←→: 1拍 (Shift: 1小節) ・ A: 再生位置にキューを追加(右の演出ボタンをタイムラインへドラッグしても追加) ・ Esc/関係ない所をクリック: 選択を外す ・ Delete: 選んだキューを消す ・ 1〜9,0: 選んだキューの演出 ・ C/V: コピー/再生位置に貼り付け ・ Z: 元に戻す ・ T: タップでテンポ ・ タイムライン: クリックで移動、キューをクリックで選ぶ、キューの中をドラッグで動かす、左端・右端をドラッグで伸び縮み(前後のキューとは重ならない。すき間は消灯)、ホイールで拡大、Shift+ホイールで横移動</div>
+    <div class="hint">Space または K: 再生/停止(どこでも) ・ ←→: 1拍 (Shift: 1小節) ・ A: 再生位置にキューを追加(右の演出ボタンをタイムラインへドラッグしても追加) ・ Esc/関係ない所をクリック: 選択を外す ・ Delete: 選んだキューを消す ・ 1〜9,0: 選んだキューの演出 ・ C/V: コピー/再生位置に貼り付け ・ Z: 元に戻す ・ T: タップでテンポ ・ タイムライン: クリックで移動、キューをクリックで選ぶ、キューの中をドラッグで動かす、左端・右端をドラッグで伸び縮み(前後のキューとは重ならない。すき間は消灯)、ホイールで拡大、Shift+ホイールで横移動</div>
   </div>
   <canvas id="phone"></canvas>
   <div id="panel">
@@ -264,7 +264,10 @@ addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key;
   if (k === 'Escape' && typing(e.target)) { e.target.blur(); return; }
-  if (typing(e.target)) return;
+  // 数の欄ではスペースや K は使わないので、そこでも再生・停止にする(Enter で欄を抜ける)
+  const num = e.target.tagName === 'INPUT' && e.target.type === 'number';
+  if (num && k === 'Enter') { e.target.blur(); return; }
+  if (typing(e.target) && !(num && (k === ' ' || k === 'k' || k === 'K'))) return;
   if (k === ' ' || k === 'k' || k === 'K') { e.preventDefault(); e.stopPropagation(); if (e.repeat) return; v.paused ? v.play() : v.pause(); if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); return; }
   if (e.target.tagName === 'SELECT' && /^Arrow/.test(k)) return;
   else if (k === 'ArrowRight' || k === 'ArrowLeft') { e.preventDefault(); seekSong(stepBeat(songT(), k === 'ArrowRight' ? 1 : -1, e.shiftKey ? 'bar' : 'beat')); }
