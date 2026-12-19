@@ -55,6 +55,7 @@
     <small style="opacity:.7">同期した端末を左から順に並べ、位置を1, 2, 3…と選んでください。ショー開始時刻Tになると自動でショー画面(30秒)が出ます。全画面にしたいときや音を鳴らしたいときは、Tの前にこのボタンを押してください。</small>
   </div>
   <pre id="log"></pre>
+  <div class="row" style="align-items:center"><button id="hardReload" class="sub">最新版に更新(キャッシュを消して再読み込み)</button><a href="master.html" style="color:#8bf">マスター画面(master.html)へ</a></div>
 </div>
 <div id="demo" hidden><canvas id="demoCv"></canvas>
   <div id="demoCtl">
@@ -68,7 +69,7 @@
  * GitHub Pages はデプロイごとに Last-Modified が変わるので、それを ?v= に付けて読み込む。 */
 (function () {
   const v = Date.parse(document.lastModified) || Date.now();
-  const files = ['vendor/jsQR.js', 'js/common.js', 'js/phone.js', 'js/demo-fx.js', 'js/demo.js'];
+  const files = ['vendor/jsQR.js', 'js/common.js', 'js/phone.js', 'js/demo-fx.js', 'js/demo.js', 'js/reload.js'];
   (function next(i) {
     if (i >= files.length) return;
     const s = document.createElement('script');
