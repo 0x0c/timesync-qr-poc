@@ -118,4 +118,74 @@ function simOutlier(camFps, trueOffset, seed, outlierRate) {
   }
   assert(errs[1][Math.floor(N * 0.95)] < 25, '2段目の95%点が25msを超えた');
 }
+// 6) 独自方式(固定QR + Grayカウンタ, js/gray.js)
+{
+  const G = require(path.join(__dirname, '../js/gray.js'));
+  // ペイロード
+  const a = { ms0: 123456, k0: 4000, P: 16.667, gmin: 3, gmax: 5, seed: 987654321, startMs: 130000, loop: true };
+  const d = G.decode(G.encode(a));
+  assert.deepStrictEqual(d, { ms0: 123456, k0: 4000, P: 16.667, gmin: 3, gmax: 5, seed: 987654321, startMs: 130000, loop: true });
+  assert.strictEqual(G.decode('P1,1,2'), null);
+  // Gray コード: 隣り合う値(4095→0 の折り返しも)で1ビットだけ違う
+  for (let k = 0; k < G.MOD; k++) {
+    const x = G.gray(k) ^ G.gray((k + 1) % G.MOD);
+    assert(x && !(x & (x - 1)), 'Gray コードが1ビット差になっていない');
+    assert.strictEqual(G.ungray(G.gray(k)), k);
+  }
+  // 切り替え予定: 基準を取り直しても(4096 の折り返しをまたいでも)同じ時刻になる
+  let ms = a.ms0;
+  for (let j = 0; j < 300; j++) {
+    const k = (a.k0 + j) % G.MOD;
+    assert(Math.abs(G.showOf(a, k) - ms) < 1e-6, 'showOf が積算と合わない');
+    const b = Object.assign({}, a, { k0: k, ms0: ms });
+    assert(Math.abs(G.showOf(b, (a.k0 + 10) % G.MOD) - G.showOf(a, (a.k0 + 10) % G.MOD)) < 1e-6, '基準の取り直しで時刻が変わった');
+    const gp = G.gap(a.seed, a.gmin, a.gmax, k);
+    assert(gp >= 3 && gp <= 5);
+    ms += gp * a.P;
+  }
+  // 画像として読めるか: 透視投影で斜めに写し、露光中の切り替え(ローリングシャッター)で帯の途中から k → k+1 に変わった画像でも
+  // k か k+1 として読めること(QRの位置は jsQR で求める)
+  const qr = qrcode(0, 'L'); qr.addData(G.encode(a)); qr.make();
+  const n = qr.getModuleCount(), quiet = 4, IW = 640, IH = 480;
+  const dark = (u, v, k) => {   // QRの幅=1 の座標
+    if (u >= 0 && u < 1 && v >= 0 && v < 1) return qr.isDark(Math.floor(v * n), Math.floor(u * n));
+    const g = G.gray(k);
+    for (const c of G.cells) if (u >= c.x && u < c.x + G.CELL && v >= c.y && v < c.y + G.CELL) return c.bit === -1 || (c.bit >= 0 && ((g >> c.bit) & 1) === 1);
+    return false;
+  };
+  // 正面幅 300px(余白込み)のスクリーンを縦軸まわりに th 度傾けて写す。split の行あたりで k → k+1 に変わる(幅40行で混ざる)
+  function shot(k, thDeg, split) {
+    const qz = quiet / n, W = 1 + 2 * qz, Hs = (G.height + 2 * qz) / W, S = 300, f = 2 * S, dist = 2, tn = Math.tan(thDeg * Math.PI / 180);
+    const img = new Uint8ClampedArray(IW * IH * 4);
+    for (let py = 0; py < IH; py++) {
+      const mix = Math.min(1, Math.max(0, (py - split) / 40 + 0.5));   // この行の露光のうち k+1 だった割合
+      for (let px = 0; px < IW; px++) {
+        const r0 = px - IW / 2, r1 = py - IH / 2, lam = dist / (f - r0 * tn);
+        const su = lam * r0 / Math.cos(thDeg * Math.PI / 180) + 0.5, sv = lam * r1 + Hs / 2;   // スクリーン上の位置(幅=1)
+        let val = 110;
+        if (su >= 0 && su <= 1 && sv >= 0 && sv <= Hs) {
+          const qu = su * W - qz, qv = sv * W - qz;
+          const dk = (dark(qu, qv, k) ? 1 - mix : 0) + (dark(qu, qv, (k + 1) % G.MOD) ? mix : 0);
+          val = 215 - 175 * dk + (Math.random() - 0.5) * 6;
+        }
+        const i = (py * IW + px) * 4; img[i] = img[i + 1] = img[i + 2] = val; img[i + 3] = 255;
+      }
+    }
+    return img;
+  }
+  let reads = 0, tot = 0;
+  for (const th of [0, 30, 45]) for (const k of [5, 4095, 1234]) for (const split of [-1e9, IH * 0.69, IH * 0.74, IH * 0.79]) {
+    const img = shot(k, th, split);
+    const c = jsQR(img, IW, IH, { inversionAttempts: 'dontInvert' });
+    tot++;
+    if (!c) continue;
+    assert.deepStrictEqual(G.decode(c.data), a);
+    const L = c.location, r = G.sample(img, IW, IH, [L.topLeftCorner, L.topRightCorner, L.bottomRightCorner, L.bottomLeftCorner]);
+    assert(r, 'カウンタ帯を読めない');
+    assert(r.k === k || r.k === (k + 1) % G.MOD, '読み違い: ' + r.k + ' (正 ' + k + ')');
+    reads++;
+  }
+  console.log('独自方式: 斜め0/30/45°・露光中の切り替えありの画像 ' + tot + ' 枚中 ' + reads + ' 枚で k か k+1 を読めた(誤読なし)');
+  assert(reads >= tot * 0.9, '独自方式の読み取り率が低い');
+}
 console.log('ALL OK');

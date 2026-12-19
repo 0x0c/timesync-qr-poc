@@ -49,6 +49,10 @@
       <option value="quick">同期: 通常(10回 or 5秒)</option>
       <option value="err">同期: 誤差が指定以下になるまで</option>
     </select>
+    <select id="decoder" class="sub">
+      <option value="zxing">読み取り: zxing-wasm</option>
+      <option value="jsqr">読み取り: jsQR(従来)</option>
+    </select>
     <label id="syncErrBox">±<input id="syncErr" type="number" min="1" max="500" value="30" style="width:4em;font:inherit;padding:8px;border-radius:8px;border:0"> ms 以下</label>
   </div>
   <div id="demoBox" hidden>
@@ -82,7 +86,7 @@
  * GitHub Pages はデプロイごとに Last-Modified が変わるので、それを ?v= に付けて読み込む。 */
 (function () {
   const v = Date.parse(document.lastModified) || Date.now();
-  const files = ['vendor/jsQR.js', 'vendor/qrcode.js', 'js/qrdraw.js', 'js/common.js', 'js/phone.js', 'js/demo-fx.js', 'js/demo.js', 'js/relay.js', 'js/reload.js'];
+  const files = ['vendor/jsQR.js', 'vendor/qrcode.js', 'vendor/zxing-wasm/reader.js', 'js/zx.js', 'js/qrdraw.js', 'js/common.js', 'js/gray.js', 'js/phone.js', 'js/demo-fx.js', 'js/demo.js', 'js/relay.js', 'js/reload.js'];
   (function next(i) {
     if (i >= files.length) return;
     const s = document.createElement('script');

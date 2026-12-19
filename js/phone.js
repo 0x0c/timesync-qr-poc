@@ -82,7 +82,8 @@
 
   async function begin() {
     $('start').hidden = true; $('again').hidden = true; $('relayBox').hidden = true; window.SPRelay && SPRelay.stop(); sync = null; flash.style.display = 'none'; $('clock').hidden = true; video.hidden = false; $('demoBox').hidden = true; window.SPDemo && SPDemo.reset();
-    est = new SP.OffsetEstimator(); decoded = tried = decodeMsSum = 0; lastPayload = null; mode = 0;
+    est = new SP.OffsetEstimator(); decoded = tried = decodeMsSum = 0; lastPayload = null; mode = 0; track = null; kind = ''; stripReads = 0;
+    if ($('decoder').value === 'zxing') { status('読み取りの準備中…'); await initZX(); }
     try { await startCamera(); } catch (e) { status('カメラを起動できません'); log(String(e) + '\n(HTTPS または localhost で開いているか確認)'); $('start').hidden = false; return; }
     try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* 未対応は無視 */ }
     scanning = true; scanT0 = performance.now();
@@ -94,27 +95,57 @@
     if (!scanning) return;
     // 撮影時刻: captureTime があれば最優先(カメラがフレームを撮った時刻)。無ければ表示時刻 now で代用(誤差が増える)
     const cap = meta.captureTime != null ? meta.captureTime : now;
-    if (!busy) { busy = true; processFrame(cap); busy = false; }
+    if (!busy) { busy = true; processFrame(cap).catch((e) => log(String(e))).finally(() => { busy = false; }); }
     if (scanning) {
       if (rvfcSupported) video.requestVideoFrameCallback(onFrame); else requestAnimationFrame(() => onFrame(performance.now(), {}));
     }
   }
 
+  // 読み取りライブラリ: zxing-wasm(既定。QR・Data Matrix・独自)/ jsQR(従来。QR・独自)。
+  // zxing-wasm が読み込めなかったときは jsQR を使う
+  let zxState = 'none';   // none / loading / ok / error
+  function initZX() {
+    if (zxState === 'loading' || zxState === 'ok' || !window.SPZX || !SPZX.available()) return Promise.resolve();
+    zxState = 'loading';
+    return SPZX.init().then(() => { zxState = 'ok'; }, () => { zxState = 'error'; });
+  }
+  const lib = () => ($('decoder').value === 'zxing' && zxState === 'ok' ? 'zxing' : 'jsqr');
+
   // 0: 画面全体を縮小して読む / 1: 中央の半分を等倍で切り出して読む
   // (ピントのためにQRから離れたときや、斜めから撮ってQRが横に縮んで写ったとき、縮小するとモジュールが潰れるため。
   //  test/angle.js の実験では、同じ画像でも等倍切り出しのほうが15〜30°ほど深い角度まで読めた)
   let mode = 0;
-  function decodeRegion(m, vw, vh) {
+  function grab(m, vw, vh) {
     const sx = m ? vw * 0.25 : 0, sy = m ? vh * 0.25 : 0, sw = m ? vw * 0.5 : vw, sh = m ? vh * 0.5 : vh;
     const sc = Math.min(1, 960 / sw);
     const w = Math.round(sw * sc), h = Math.round(sh * sc);
     if (work.width !== w || work.height !== h) { work.width = w; work.height = h; }
     wctx.drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
-    const img = wctx.getImageData(0, 0, w, h);
-    return jsQR(img.data, w, h, { inversionAttempts: 'dontInvert' });
+    return wctx.getImageData(0, 0, w, h);
+  }
+  // コードを1つ探して読む。{ text, format, corners: [左上,右上,右下,左下] }
+  async function locate(img) {
+    if (lib() === 'zxing') return SPZX.read(img);
+    const c = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+    if (!c) return null;
+    const L = c.location;
+    return { text: c.data, format: 'QRCode', corners: [L.topLeftCorner, L.topRightCorner, L.bottomRightCorner, L.bottomLeftCorner] };
   }
 
-  function processFrame(cap) {
+  // 独自方式(js/gray.js)の追跡: 固定QRの位置が分かったら、次のフレームからは同じ位置のカウンタ帯だけ読む(1 ms 未満)。
+  // QRは4フレームに1回読み直す(手ぶれで位置がずれるのと、マスターが約1秒ごとに基準を更新するため)。
+  // track = { corners, m(読んだ領域), a(固定QRの中身), lastK, age }
+  let track = null, kind = '', stripReads = 0;
+  function readStrip(img, t) {
+    const s = SPGray.sample(img.data, img.width, img.height, t.corners);
+    if (!s) return null;
+    // 直前に読んだ値から大きく飛んだら読み違い(位置ずれ)とみなす
+    if (t.lastK != null) { const d = (s.k - t.lastK + SPGray.MOD) % SPGray.MOD; if (d > 64 && d < SPGray.MOD - 4) return null; }
+    t.lastK = s.k; stripReads++;
+    return { showMs: SPGray.showOf(t.a, s.k), startMs: t.a.startMs, loop: t.a.loop };
+  }
+
+  async function processFrame(cap) {
     const vw = video.videoWidth, vh = video.videoHeight;
     if (!vw) return;
     const t1 = performance.now();
@@ -122,18 +153,32 @@
     // (以前は同じフレームで両方式を続けて試していたが、失敗したフレームだけ解析時間が倍になり、
     //  30fpsのカメラだと「QRの切り替えをまたいだ読めないフレーム」ばかりを拾い続けて抜け出せなくなることがあった。
     //  2回目の drawImage は次のフレームを描いてしまい、撮影時刻 cap とずれることもあった)
-    const code = decodeRegion(mode, vw, vh);
-    if (!code) mode = 1 - mode;
-    decodeMsSum += performance.now() - t1; tried++;
-    if (code) {
-      const p = SP.decode(code.data);
-      if (p) { decoded++; est.add(cap, p); lastPayload = p; }
+    // 画像の取り込み(drawImage)は await より前に済ませる(撮影時刻 cap のフレームを確実に読むため)
+    const img = grab(track ? track.m : mode, vw, vh);
+    let p = null;
+    if (track && track.age < 4) {
+      track.age++;
+      p = readStrip(img, track);
+      if (!p) track = null;
+    } else {
+      const m = track ? track.m : mode;
+      const code = await locate(img);
+      if (!code) { if (!track) mode = 1 - mode; track = null; }
+      else {
+        const a = SPGray.decode(code.text);
+        if (a) { track = { corners: code.corners, m, a, lastK: null, age: 0 }; kind = '独自(QR+Grayカウンタ)'; p = readStrip(img, track); }
+        else { track = null; p = SP.decode(code.text); if (p) kind = code.format === 'DataMatrix' ? 'Data Matrix' : 'QR'; }
+      }
     }
+    decodeMsSum += performance.now() - t1; tried++;
+    if (p) { decoded++; est.add(cap, p); lastPayload = p; }
     const r = est.result();
     const el = (performance.now() - scanT0) / 1000;
     log('カメラ ' + camInfo + '\n経過 ' + el.toFixed(1) + 's / 解析 ' + tried + ' フレーム(読めた ' + decoded + ')\n' +
         '切り替え検出 ' + est.count + ' 回 / 平均デコード ' + (decodeMsSum / Math.max(1, tried)).toFixed(1) + ' ms\n' +
         '読んでいるQR: ' + srcLabel(est.hop, est.upErr) + '\n' +
+        'コード: ' + (kind || '-') + ' / 読み取り: ' + (lib() === 'zxing' ? 'zxing-wasm' : 'jsQR' + ($('decoder').value === 'zxing' ? '(zxing-wasm を読み込めなかったため)' : '')) +
+        (stripReads ? '(カウンタ読み ' + stripReads + ' 回)' : '') + '\n' +
         (r ? '推定オフセット ' + r.offset.toFixed(1) + ' ms (±' + r.halfWidth.toFixed(1) + ' ms, ' + r.method + ' ' + r.n + '/' + r.total + ')' : '推定中…') +
         (rvfcSupported ? '' : '\n※ requestVideoFrameCallback 非対応: 誤差が大きくなります'));
     // 確定の条件(タイムアウトはなく、条件を満たすまで撮影を続ける)
@@ -195,6 +240,11 @@
   $('syncMode').onchange = () => { localStorage.setItem('syncMode', syncMode()); showErrBox(); };
   $('syncErr').onchange = () => localStorage.setItem('syncErr', syncErr());
   showErrBox();
+
+  // 読み取りライブラリ(次回のために保存)。zxing-wasm はページを開いた時点で読み込み始める
+  $('decoder').value = localStorage.getItem('decoder') || 'zxing';
+  $('decoder').onchange = () => { localStorage.setItem('decoder', $('decoder').value); if ($('decoder').value === 'zxing') initZX(); };
+  if ($('decoder').value === 'zxing') initZX();
 
   $('start').onclick = begin;
   $('again').onclick = begin;
