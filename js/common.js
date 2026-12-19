@@ -13,7 +13,7 @@
    *   loop   : 1 ならショーを無限ループ(無いか 0 なら30秒で終了)
    *   hop    : 中継の段数。マスターが出すQRは 0(省略)。同期済みのスマホが出すQRは「そのスマホの段数」(1, 2, …)
    *   errMs  : 中継したスマホの累積誤差(±ms, 切り上げ)。これを読んだ端末は自分の推定誤差にこれを足す
-   * マスターのQRは従来どおり "P1,<showMs>,<startMs>[,1]" で、古い版のスマホでも読める。 */
+   * マスターが QR(従来)方式のときのQRは従来どおり "P1,<showMs>,<startMs>[,1]" で、古い版のスマホでも読める(既定の独自方式は js/gray.js の P2)。 */
   function encode(showMs, startMs, loop, hop, errMs) {
     let s = 'P1,' + Math.round(showMs) + ',' + Math.round(startMs || 0);
     if (hop > 0) return s + ',' + (loop ? 1 : 0) + ',' + Math.round(hop) + ',' + Math.ceil(errMs || 0);

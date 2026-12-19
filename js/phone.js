@@ -210,7 +210,7 @@
     // 直前に読んだ値から大きく飛んだら読み違い(位置ずれ)とみなす
     if (t.lastK != null) { const d = (s.k - t.lastK + SPGray.MOD) % SPGray.MOD; if (d > 64 && d < SPGray.MOD - 4) return null; }
     t.lastK = s.k; stripReads++;
-    return { showMs: SPGray.showOf(t.a, s.k), startMs: t.a.startMs, loop: t.a.loop };
+    return { showMs: SPGray.showOf(t.a, s.k), startMs: t.a.startMs, loop: t.a.loop, hop: t.a.hop, errMs: t.a.errMs };
   }
 
   async function processFrame(cap) {

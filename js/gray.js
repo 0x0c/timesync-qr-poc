@@ -13,7 +13,8 @@
  *   端末は show(k) = ms0 + P × (k0 から k までのフレーム数) で計算する。
  *   マスターは約1秒ごとに基準を取り直す(P の見積もりずれが積み重ならないように)。
  *
- * 固定QRのペイロード: "P2,<ms0>,<k0>,<P(µs)>,<gmin>,<gmax>,<seed>,<startMs>,<loop>"
+ * 固定QRのペイロード: "P2,<ms0>,<k0>,<P(µs)>,<gmin>,<gmax>,<seed>,<startMs>,<loop>[,<hop>,<errMs>]"
+ *   hop・errMs は中継(同期済みのスマホが出す)ときだけ付く。意味は js/common.js の P1 と同じ(段数と累積誤差ms)
  *
  * 帯の形(QRの幅を1とした単位): QRの下に 0.1 あけて、1/7 角のセルを 2行×7列。
  *   左端の列は基準(上=黒、下=白)。残り 2×6=12 セルが 12bit のカウンタ(k mod 4096)。 */
@@ -30,12 +31,12 @@
 
   function encode(a) {
     return 'P2,' + Math.round(a.ms0) + ',' + (a.k0 & (MOD - 1)) + ',' + Math.round(a.P * 1000) + ',' + a.gmin + ',' + a.gmax + ',' + (a.seed >>> 0) + ',' +
-      Math.round(a.startMs || 0) + ',' + (a.loop ? 1 : 0);
+      Math.round(a.startMs || 0) + ',' + (a.loop ? 1 : 0) + (a.hop > 0 ? ',' + Math.round(a.hop) + ',' + Math.ceil(a.errMs || 0) : '');
   }
   function decode(text) {
-    const m = /^P2,(\d+),(\d+),(\d+),(\d+),(\d+),(\d+),(\d+),([01])$/.exec(text || '');
+    const m = /^P2,(\d+),(\d+),(\d+),(\d+),(\d+),(\d+),(\d+),([01])(?:,(\d+),(\d+))?$/.exec(text || '');
     if (!m) return null;
-    return { ms0: +m[1], k0: +m[2], P: +m[3] / 1000, gmin: +m[4], gmax: +m[5], seed: +m[6], startMs: +m[7], loop: m[8] === '1' };
+    return { ms0: +m[1], k0: +m[2], P: +m[3] / 1000, gmin: +m[4], gmax: +m[5], seed: +m[6], startMs: +m[7], loop: m[8] === '1', hop: m[9] ? +m[9] : 0, errMs: m[10] ? +m[10] : 0 };
   }
 
   // k 番目の切り替えから次の切り替えまでのフレーム数(seed と k mod 4096 だけで決まる)
