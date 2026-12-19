@@ -351,6 +351,8 @@ function panel() {
 $('save').onclick = () => {
   if (!song) return;
   const out = JSON.parse(JSON.stringify(song)); delete out.show._barE; delete out.show._plan;
+  // 拍の区切りを解析のまま使っているなら、元に戻す用の控えは書き出さない(読み込み時に作り直す)
+  const g = out.show.grid; if (g && g.mode === 'auto' && (g.meter || 4) === 4 && (g.phase || 0) === (out.show.phaseAuto || 0)) { delete out.show.beatsAuto; delete out.show.bpmAuto; delete out.show.phaseAuto; }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(out) + '\n'], { type: 'application/json' }));
   a.download = song.id + '.json'; a.click();
