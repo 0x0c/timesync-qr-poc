@@ -64,7 +64,7 @@
   <div id="relayBox" hidden>
     <b>ほかのスマホを同期させる</b>
     <button id="relayBtn">このスマホに同期用QRを表示</button>
-    <small style="opacity:.7">マスターの代わりに、このスマホの画面を撮って同期できます(ショー開始時刻と長さも引き継ぎます)。中継するたびに誤差が積み重なるので、できるだけマスターから直接(1段目)か、1段目のスマホから(2段目)同期してください。</small>
+    <small style="opacity:.7">マスターの代わりに、このスマホの画面を撮って同期できます(ショー開始時刻と長さも引き継ぎます)。まだページを開いていない人には、QR画面の「ページのQRに切り替え」で phone.html のQRを見せられます。中継するたびに誤差が積み重なるので、できるだけマスターから直接(1段目)か、1段目のスマホから(2段目)同期してください。</small>
   </div>
   <pre id="log"></pre>
   <div class="row" style="align-items:center"><button id="hardReload" class="sub">最新版に更新(キャッシュを消して再読み込み)</button><a href="master.html" style="color:#8bf">マスター画面(master.html)へ</a></div>
@@ -75,7 +75,7 @@
     <small>台数</small><button data-d="n" data-v="-1" aria-label="台数を減らす">−</button><button data-d="n" data-v="1" aria-label="台数を増やす">+</button>
   </div>
 </div>
-<div id="relay" hidden><div id="relayInfo"></div><canvas id="relayQr" width="1" height="1"></canvas><button id="relayClose">閉じる</button></div>
+<div id="relay" hidden><div id="relayInfo"></div><canvas id="relayQr" width="1" height="1"></canvas><div class="row" style="justify-content:center"><button id="relayMode">ページのQRに切り替え</button><button id="relayClose">閉じる</button></div></div>
 <div id="flash"></div>
 <script>
 /* キャッシュ対策: HTMLだけ新しく、JSはブラウザに残った古い版、という食い違いを防ぐ。
