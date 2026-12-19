@@ -159,12 +159,12 @@ for (const [label, act] of [['AudioContext を止める', () => SPPhoneGo.rx().c
   console.log('見張り(' + label + '): 途中', mid ? '止まっている' : '動いている', '→', st.s && st.s.silentMs < 1000 && !st.s.ended ? '復帰' : '復帰しない', '/', st.info, '/ 表示', st.hud);
   if (!st.s || st.s.silentMs > 1000 || st.s.ended) fail('マイクが止まったまま(' + label + ')');
 }
-// 曲の途中から: ショーが始まっていないとき、曲の途中(15秒目から)を聞かせても、曲の途中の指紋でその曲と鳴り始めが分かる
+// 曲の途中から: ショーが始まっていないとき、曲の途中(24秒目から)を聞かせても、曲の途中の指紋でその曲と鳴り始めが分かる
 await p.evaluate(() => document.querySelector('#demoCtl button[data-d=abort]') && SPDemo.abortShow());
 await pg.waitForTimeout(500);
 const nh = await p.evaluate(() => SPPhoneMusic.hits().length);
-const info0 = await p.evaluate(() => ({ test: SPPhoneMusic.songs()[0].test, id: SPPhoneMusic.songs()[0].id, extras: (SPPhoneMusic.songs()[0].tpl.extra || []).length }));
-const from = 15;
+const info0 = await p.evaluate(() => ({ test: SPPhoneMusic.songs()[1].test, id: SPPhoneMusic.songs()[1].id, extras: (SPPhoneMusic.songs()[1].tpl.extra || []).length }));
+const from = 24;
 const full = await m.evaluate(({ test, from }) => {
   const rate = 22050, x = SPMusic.testTrack(rate, test), on = SPMusic.onsetIndex(x, rate) / rate * 1000;
   SPMusic.tap(x.subarray(Math.round(from * rate)), rate, 0.3);

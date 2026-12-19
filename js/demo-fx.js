@@ -42,6 +42,23 @@
     });
     return show._barE;
   }
+  // 次に演出が切り替わるまでの ms(区間の変わり目、サビの中の見せ方の切り替え、盛り上がる前のため)。表示用
+  function songNext(show, t) {
+    const secs = show.sections, si = Math.max(0, last(secs.map((q) => q.at), t)), sec = secs[si], next = secs[si + 1];
+    const beat = 60000 / show.bpm, bar = beat * 4, c = [];
+    if (next) {
+      c.push(next.at);
+      if (next.level === 2 && next.level > sec.level) c.push(next.at - bar * 2, next.at - beat * 0.5);
+    }
+    if (sec.role === 'chorus' || (!sec.role && sec.level === 2)) {
+      const every = sec.role === 'chorus' && sec.last ? 4 : 8, b0 = last(show.bars, sec.at), bi = last(show.bars, t);
+      const k = b0 + every * (Math.floor((bi - b0) / every) + 1);
+      if (k < show.bars.length) c.push(show.bars[k]);
+    }
+    if (!next) c.push(show.durMs - 4000, show.durMs);
+    const f = c.filter((v) => v > t);
+    return f.length ? Math.min(...f) - t : null;
+  }
   function songScene(show, t, p, n) {
     if (t < 0) return { part: 'song', bg: '#0b1020' };
     const secs = show.sections, si = Math.max(0, last(secs.map((q) => q.at), t)), sec = secs[si], next = secs[si + 1];
@@ -56,11 +73,22 @@
     // 小節ごとの盛り上がり(小節の平均)。強い区間でも静かな小節は一段落とす(区間の中の緩急)
     const bE = barEnergy(show), be = ba >= 0 ? bE[ba] : e;
     let level = sec.level;
-    if (level === 2 && be < 0.7) level = 1;
-    else if (level === 1 && be < 0.3) level = 0;
+    const role = sec.role;   // 曲の構成(tools/structure.mjs): intro / verse(Aメロ) / pre(Bメロ) / chorus(サビ) / bridge(Cメロ) / inter(間奏) / outro
+    if (!role || role === 'inter') {
+      if (level === 2 && be < 0.7) level = 1;
+      else if (level === 1 && be < 0.3) level = 0;
+    }
     const pats = PAT[level] || PAT[0];
     let pat = level === sec.level ? plan(show)[si] : pats[(si + Math.floor(barsIn / 4)) % pats.length];
     if (level === 2 && barsIn >= 8) pat = pats[(pats.indexOf(pat) + Math.floor(barsIn / 8)) % pats.length];
+    // 役割があれば役割で選ぶ: Aメロは落ち着いて、Bメロで高まり、サビで爆発(最後のサビはさらに強く・速く切り替え)
+    const nth = secs.slice(0, si).filter((q) => q.role === role).length;   // 同じ役割の何回目か
+    if (role === 'intro') pat = ['tide', 'stars'][nth % 2];
+    else if (role === 'verse') pat = sec.level >= 1 ? ['chase', 'alt'][nth % 2] : ['breath', 'tide'][nth % 2];
+    else if (role === 'pre') pat = 'build';
+    else if (role === 'chorus') { const cp = PAT[2], every = sec.last ? 4 : 8; pat = cp[(nth + Math.floor(barsIn / every)) % cp.length]; }
+    else if (role === 'bridge') pat = ['rings', 'tide'][nth % 2];
+    else if (role === 'outro') pat = ['breath', 'stars'][nth % 2];
     const H0 = sec.hue, label = sec.label;
     const out = (bg, L, paint) => ({ part: 'song', bg, light: L > 58, section: '区間' + (si + 1) + '/' + secs.length, kind: label, paint });
 
@@ -83,8 +111,17 @@
       return out(hsl(H0, 30, L), L);
     }
 
+    // 最後のサビ: 小節頭ごとに全台が白く光る
+    if (role === 'chorus' && sec.last && kBeat === 0 && sinceBar < beat * 0.25) { const L = 92 - 30 * sinceBar / (beat * 0.25); return out(hsl(H0, 15, L), L); }
     let L = 10, bg, paint;
     switch (pat) {
+      case 'build': {    // Bメロ: 区間の中でだんだん明るく、光が台を渡る速さも 1小節 → 1拍 → 半拍 と上がる。色はサビの色へ近づく
+        const len = Math.max(1, sec.end - sec.at), g = Math.min(1, (t - sec.at) / len), div = g < 0.4 ? 0.25 : g < 0.75 ? 1 : 2;
+        const step = beat / div, k = Math.floor((t - sec.at) / step), mine = ((k % n) + n) % n === p - 1, ph2 = ((t - sec.at) % step) / step;
+        const nh = next ? next.hue : H0, hue = H0 + ((((nh - H0) % 360) + 540) % 360 - 180) * g;
+        L = mine ? 12 + (30 + 40 * g) * (1 - 0.5 * ph2) : 4 + 10 * g;
+        bg = hsl(hue + x * 30, 85, L); break;
+      }
       case 'breath': {   // 1小節で1呼吸。4台で少しずつ遅れて、色もずれる
         const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * (sinceBar / bar - x * 0.25));
         L = (6 + 16 * w * (0.5 + e)) * fadeEnd; bg = hsl(H0 + x * 50, 75, L); break;
@@ -284,5 +321,5 @@
     cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  window.SPFx = { CYCLE, SHOW_MS, showLen, setSong, song: () => song, songScene, scene, phase, Beeper, drawCountdown, drawSweep, drawPhone, fitCanvas };
+  window.SPFx = { nextChange: (rel) => { if (song) return songNext(song.show, rel + ((song.tpl && song.tpl.offsetMs) || 0)); const t = ((rel % CYCLE) + CYCLE) % CYCLE; return [3000, 5000, 8000, CYCLE].find((v) => v > t) - t; }, CYCLE, SHOW_MS, showLen, setSong, song: () => song, songScene, scene, phase, Beeper, drawCountdown, drawSweep, drawPhone, fitCanvas };
 })();

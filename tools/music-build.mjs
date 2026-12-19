@@ -21,6 +21,7 @@ import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { analyze } from './analyze.mjs';
+import { ROLES } from './structure.mjs';
 const require = createRequire(import.meta.url);
 const M = require('../js/musiccue.js');
 
@@ -221,11 +222,22 @@ if (every > 0) {
       pick.push(q);
     }
     pick.sort((a, b) => a.c - b.c);
-    s.tpl.extra = pick.map((q) => {
-      const at = Math.round((f.t0 + q.c * hop) / 1000 * s.rate);
+    // 選んだものは細かい特徴(全刻み・全帯)でも確かめる。粗い特徴では似ていなくても、細かく見ると似ている所がある(繰り返しのフレーズなど)
+    s.tpl.extra = [];
+    for (const q of pick) {
+      const c = q.c * g.PT, full = tplAt(f, c);
+      let self = 0, other = 0;
+      for (const o of songs) for (let L = 0; L + MF < o.feat.n; L += 3) {
+        if (o === s && Math.abs(L - c) < 150) continue;
+        const r = corrAt(o.feat, full.T, L);
+        if (o === s) { if (r > self) self = r; } else if (r > other) other = r;
+      }
+      const thq = Math.max(0.45, self + 0.1, other + 0.12);
+      if (thq > M.TH) continue;   // 細かく見ると、ほかの所と似すぎている
+      const at = Math.round((f.t0 + c * M.HOP_MS) / 1000 * s.rate);
       const t = M.buildTemplate(s.x, s.rate, { sec, offsetMs, onset: s.onset, anchor: at, cfg: s.tpl.cfg });
-      return { anchorMs: t.anchorMs, data: t.data, th: +Math.min(M.TH, Math.max(0.45, q.self + 0.08, q.other + 0.12)).toFixed(2) };
-    });
+      s.tpl.extra.push({ anchorMs: t.anchorMs, data: t.data, th: +thq.toFixed(2) });
+    }
     console.log('■ ' + s.id + ': 曲の途中の指紋 ' + s.tpl.extra.length + ' 個(候補 ' + cands.length + '): ' + s.tpl.extra.map((e) => (e.anchorMs / 1000).toFixed(0) + 's(' + e.th + ')').join(' '));
   }
   console.log('  (' + ((Date.now() - t0) / 1000).toFixed(0) + ' 秒)');
@@ -235,8 +247,8 @@ for (const s of songs) {
   // 閾値: 曲ごとに決める。似ている所が少ない曲ほど下げて、ざわめきの中でも見つけやすくする
   //   ほかの曲との一致の最大 + 0.12、同じ曲のほかの所との一致の最大 + 0.05、0.4 の大きい方(上限は既定の TH)。--th で全曲同じ値にできる
   s.tpl.th = opt.th ? +opt.th : +Math.min(M.TH, Math.max(0.4, s.choice.wOther + 0.12, s.choice.wSelf + 0.05)).toFixed(2);
-  s.show = analyze(s.x, s.rate, { onset: s.onset });
-  const secs = s.show.sections.map((q) => (q.at / 1000).toFixed(1) + 's ' + q.label + '(' + ['静', '中', '強'][q.level] + ')').join(' / ');
+  s.show = analyze(s.x, s.rate, { onset: Math.round(s.tpl.onsetSec * s.rate) });   // 指紋と同じ鳴り始め(ms に丸めた値)から
+  const secs = s.show.sections.map((q) => (q.at / 1000).toFixed(1) + 's ' + (ROLES[q.role] || q.label) + (q.last ? '(最後)' : '')).join(' / ');
   console.log('\n■ ' + s.id + ': ' + s.name + '(' + (s.x.length / s.rate).toFixed(1) + ' 秒、鳴り始め ' + s.tpl.onsetSec.toFixed(2) + ' 秒)');
   console.log('  ' + s.tplNote + '。閾値 ' + s.tpl.th);
   console.log('  テンポ ' + s.show.bpm + ' BPM・拍 ' + s.show.beats.length + '・小節 ' + s.show.bars.length + ' / 区切り: ' + secs);

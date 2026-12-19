@@ -53,7 +53,8 @@
       const rel = now - T, len = SPFx.showLen(api.loop());
       let name = 'デモ演出(Go合図)';
       if (song) name = '曲 ' + song.name;
-      txt = name + '  ' + mmss(rel) + (isFinite(len) ? ' / ' + mmss(len) : '');
+      const nx = SPFx.nextChange(rel);
+      txt = name + '  ' + mmss(rel) + (isFinite(len) ? ' / ' + mmss(len) : '') + (nx != null ? ' ・ 次の演出まで ' + (nx / 1000).toFixed(1) + ' 秒' : '');
     } else txt = T ? '開始まで ' + ((T - now) / 1000).toFixed(1) + ' 秒' + (song ? '(曲 ' + song.name + ')' : '') : '曲 / Go合図を待っています';
     $('hudSong').textContent = txt;
     // マイク: 入力の大きさ(RMS)を dB で。-60〜0 dB をバーに
