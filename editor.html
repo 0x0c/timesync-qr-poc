@@ -26,6 +26,14 @@
   #gridBox label{display:flex;gap:6px;align-items:center}
   #gridBox .grp{display:flex;gap:4px}
   #gridBox .hint{flex-basis:100%}
+  #cueList{flex:1;min-height:80px;overflow:auto;background:#121a33;border-radius:8px;font-size:12px}
+  #cueList table{width:100%;border-collapse:collapse}
+  #cueList th{position:sticky;top:0;background:#1a2445;text-align:left;font-weight:600;padding:3px 6px}
+  #cueList td{padding:3px 6px;border-top:1px solid #1f2a4d;font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap}
+  #cueList tr.on td{background:#3b6ef5}
+  #cueList tr:hover td{background:#26325c}
+  #cueList tr.on:hover td{background:#3b6ef5}
+  #cueList .sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;border:1px solid #555}
   #cueOpts[hidden],#cueOpts [hidden]{display:none!important}
 </style></head><body>
 <div class="bar">
@@ -56,7 +64,8 @@
       <button id="gReset">解析した拍に戻す</button>
       <span class="hint">拍の区切りは保存する JSON に入り、スマホの演出の拍(パルスや点滅の速さ)にも使われます。小節頭は1拍ずつずらせます。</span>
     </div>
-    <div class="hint">Space または K: 再生/停止(どこでも) ・ ←→: 1拍 (Shift: 1小節) ・ A: 再生位置にキューを追加(右の演出ボタンをタイムラインへドラッグしても追加) ・ Esc/関係ない所をクリック: 選択を外す ・ Delete: 選んだキューを消す ・ 1〜9,0: 選んだキューの演出 ・ C/V: コピー/再生位置に貼り付け ・ Z: 元に戻す ・ T: タップでテンポ ・ P: 仮置き(タイミングだけ。「仮を自動で決める」で演出・色・速さを入れる。手で直すと仮が外れる。右の「曲の場所」でサビなどを付けると、それに合わせて決める) ・ タイムライン: クリックかドラッグで再生位置を移動(目盛りの段なら選んだまま。キューの段のすき間は選択を外す)、キューをクリックで選ぶ、キューの中をドラッグで動かす、左端・右端をドラッグで伸び縮み(前後のキューとは重ならない。すき間は消灯)、ホイールで拡大、Shift+ホイールで横移動</div>
+    <div id="cueList"></div>
+    <div class="hint">Space または K: 再生/停止(どこでも) ・ ←→: 1拍 (Shift: 1小節) ・ A: 再生位置にキューを追加(右の演出ボタンをタイムラインへドラッグしても追加) ・ Esc/関係ない所をクリック: 選択を外す ・ Delete: 選んだキューを消す ・ 1〜9,0: 選んだキューの演出 ・ C/V: コピー/再生位置に貼り付け ・ Z: 元に戻す ・ T: タップでテンポ ・ P: 仮置き(再生中は押すたびにそこで区切って次の仮を始める。止めた所で最後の仮が終わる。タイミングだけ。「仮を自動で決める」で演出・色・速さを入れる。手で直すと仮が外れる。右の「曲の場所」でサビなどを付けると、それに合わせて決める) ・ タイムライン: クリックかドラッグで再生位置を移動(目盛りの段なら選んだまま。キューの段のすき間は選択を外す)、キューをクリックで選ぶ、キューの中をドラッグで動かす、左端・右端をドラッグで伸び縮み(前後のキューとは重ならない。すき間は消灯)、ホイールで拡大、Shift+ホイールで横移動</div>
   </div>
   <canvas id="phone"></canvas>
   <div id="panel">
@@ -243,6 +252,26 @@ const shift = (d) => setSel((q) => { const i = cues().indexOf(q), len = endOf(i)
 $('prevBeat').onclick = () => shift(-1);
 $('nextBeat').onclick = () => shift(1);
 $('qRole').onchange = () => setSel((q) => { if ($('qRole').value) q.role = $('qRole').value; else delete q.role; });
+// 再生しながら P で仮置きの範囲を決める:
+//  押すたびにそこで区切る(前の仮を終わらせて、次の仮を始める)。最後の仮は止めた所で終わる
+// 止まっているときの P は、再生位置に仮を1つ置く(長さ4小節)
+let rec = null;
+function recDown() {
+  if (!song) return;
+  if (v.paused) { add(songT(), 'tbd'); return; }
+  const t = snap(songT());
+  if (rec) { rec.q.end = Math.max(rec.q.at + 50, t); rec = null; }
+  add(t, 'tbd'); const q = cues()[sel]; if (!q) return;
+  q.end = q.at + 50; rec = { q, down: performance.now() }; changed();
+}
+function recTick() {   // 記録中の仮は再生位置までのばす(次のキューの手前まで)
+  if (!rec) return;
+  const cs = cues(), i = cs.indexOf(rec.q); if (i < 0) { rec = null; return; }
+  const hi = cs[i + 1] ? cs[i + 1].at : song.show.durMs;
+  if (v.paused) { rec.q.end = Math.min(hi, Math.max(rec.q.at + 50, snap(songT()))); rec = null; changed(); panel(); return; }
+  rec.q.end = Math.min(hi, Math.max(rec.q.at + 50, Math.round(songT())));
+  if (songT() >= hi) rec = null;
+}
 $('tbdBtn').onclick = () => add(songT(), 'tbd');
 $('tbdBtn').ondragstart = (e) => { e.dataTransfer.setData('text/x-fx', 'tbd'); e.dataTransfer.effectAllowed = 'copy'; };
 // ---------- 仮のキューを自動で決める ----------
@@ -290,7 +319,20 @@ $('autoFill').onclick = () => autoFill(autoSeed);
 $('autoAgain').onclick = () => autoFill(++autoSeed);
 $('del').onclick = () => { if (sel < 0) return; snapshot(); cues().splice(sel, 1); sel = -1; changed(); };
 $('clear').onclick = () => { if (!cues().length || !confirm('キューを全部消しますか?')) return; snapshot(); cues().length = 0; sel = -1; changed(); };
+// キューの一覧(クリックで選んでその位置へ。選んだキューは一覧の中で見える位置までスクロール)
+let listKey = '';
+function renderList() {
+  const cs = cues(), key = JSON.stringify(cs) + sel; if (key === listKey) return; listKey = key;
+  const sp = (q) => q.unit === 'bpm' ? q.bpm + ' BPM' : q.unit === 'bar' ? (q.rate || 1) + ' 小節' : (q.rate || 1) + ' 拍';
+  const rn = (r) => r === 'last' ? '最後のサビ' : ROLE[r] || '';
+  $('cueList').innerHTML = cs.length ? '<table><tr><th>#</th><th>始まり</th><th>終わり</th><th>演出</th><th>色</th><th>速さ</th><th>曲の場所</th><th></th></tr>' + cs.map((q, i) =>
+    '<tr data-i="' + i + '"' + (i === sel ? ' class="on"' : '') + '><td>' + (i + 1) + '</td><td>' + fmt(q.at) + '</td><td>' + fmt(endOf(i)) + '</td><td>' + SPFx.FX[q.fx] + '</td><td><span class="sw" style="background:' + (q.c1 || '#fff') + '"></span> <span class="sw" style="background:' + (q.c2 || '#000') + '"></span></td><td>' + sp(q) + '</td><td>' + rn(q.role) + '</td><td>' + (q.auto ? '仮' : '') + '</td></tr>').join('') + '</table>'
+    : '<div class="hint" style="padding:8px">キューはまだありません</div>';
+  const on = $('cueList').querySelector('tr.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+}
+$('cueList').onclick = (e) => { const tr = e.target.closest('tr[data-i]'); if (!tr) return; sel = +tr.dataset.i; const q = cues()[sel]; seekSong(q.at); const sp = view.b - view.a; if (q.at < view.a || q.at > view.b) { view.a = q.at - sp * 0.2; view.b = view.a + sp; } panel(); };
 function panel() {
+  if (song) renderList();
   const q = cues()[sel];
   $('sel').textContent = q ? (sel + 1) + '個目 ・ ' + fmt(q.at) + ' 〜 ' + fmt(endOf(sel)) + '(' + ((endOf(sel) - q.at) / (60000 / song.show.bpm)).toFixed(1) + ' 拍)' : 'キューを選ぶと色や速さを変えられます。演出ボタンをタイムラインへドラッグで追加';
   document.querySelectorAll('#fxBtns button').forEach((b) => b.classList.toggle('on', !!q && b.dataset.fx === q.fx));
@@ -327,7 +369,7 @@ addEventListener('keydown', (e) => {
   else if (k === 'ArrowRight' || k === 'ArrowLeft') { e.preventDefault(); seekSong(stepBeat(songT(), k === 'ArrowRight' ? 1 : -1, e.shiftKey ? 'bar' : 'beat')); }
   else if (k === 'a' || k === 'A') add(songT());
   else if (k === 't' || k === 'T') tap();
-  else if (k === 'p' || k === 'P') add(songT(), 'tbd');
+  else if (k === 'p' || k === 'P') { if (!e.repeat) recDown(); }
   else if (k === 'Delete' || k === 'Backspace') $('del').onclick();
   else if (/^[0-9]$/.test(k)) { const i = (+k + 9) % 10; if (FXK[i]) setOwn((q) => { q.fx = FXK[i]; }); }
   else if (k === 'c') { if (cues()[sel]) clip = Object.assign({}, cues()[sel], { len: endOf(sel) - cues()[sel].at }); }
@@ -362,7 +404,7 @@ function hit(e) {
 // 関係ない所(タイムラインのキューの外・動画・余白など)をクリックすると選択を外す。右のパネルの中は外さない
 function unselect() { if (sel < 0) return; sel = -1; panel(); }
 // 動画(シークバー)とタイムラインの上下の帯では選択を外さない(選んだまま再生位置を動かせる)
-addEventListener('mousedown', (e) => { if (e.target === tl || e.target === v || $('panel').contains(e.target)) return; unselect(); });
+addEventListener('mousedown', (e) => { if (e.target === tl || e.target === v || $('panel').contains(e.target) || $('cueList').contains(e.target)) return; unselect(); });
 let dropX = null;
 const isFx = (e) => [...e.dataTransfer.types].includes('text/x-fx');
 tl.addEventListener('dragover', (e) => { if (!song || !isFx(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; dropX = snap(T(e.offsetX, tl.clientWidth)); });
@@ -398,7 +440,7 @@ addEventListener('mousemove', (e) => {
 });
 addEventListener('mouseup', () => { if (drag && drag.mode === 'seek') { drag = null; return; } if (drag) { if (!drag.moved) { hist.pop(); seekSong(drag.t0); } changed(); sel = cues().indexOf(drag.q); panel(); drag = null; } });
 
-const fmt = (ms) => { const s = Math.abs(ms) / 1000, m = Math.floor(s / 60); return (ms < -5 ? '-' : '') + m + ':' + (s - m * 60).toFixed(2).padStart(5, '0'); };
+function fmt(ms) { const s = Math.abs(ms) / 1000, m = Math.floor(s / 60); return (ms < -5 ? '-' : '') + m + ':' + (s - m * 60).toFixed(2).padStart(5, '0'); }
 function drawTimeline() {
   const W = tl.clientWidth, H = 170; SPFx.fitCanvas(tl, W, H);
   tctx.fillStyle = '#080c18'; tctx.fillRect(0, 0, W, H);
@@ -441,6 +483,7 @@ function drawTimeline() {
   tctx.fillStyle = '#ffd400'; tctx.fillRect(O(t) - 1, H - 8, 2, 8);
 }
 function frame() {
+  recTick();
   drawTimeline();
   const W = ph.clientWidth, H = ph.clientHeight; SPFx.fitCanvas(ph, W, H);
   if (song) {
