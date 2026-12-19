@@ -34,9 +34,18 @@
   <small>「QR表示開始」でQRを出し始め、その時点から指定秒後をショー開始Tとして QR に載せます。
   T から30秒間(「無限ループ」なら止めるまで)、スマホのデモ映像を流します。長さはQRに載るので、QR表示開始の前に選んでおいてください。「QRを隠す」と演出を大きく出し、スマホの画面を小窓で表示します。</small>
 </div>
-<script src="vendor/qrcode.js"></script>
-<script src="js/common.js"></script>
-<script src="js/demo-fx.js"></script>
-<script src="js/master-demo.js"></script>
-<script src="js/master.js"></script>
+<script>
+/* キャッシュ対策: HTMLだけ新しく、JSはブラウザに残った古い版、という食い違いを防ぐ。
+ * GitHub Pages はデプロイごとに Last-Modified が変わるので、それを ?v= に付けて読み込む。 */
+(function () {
+  const v = Date.parse(document.lastModified) || Date.now();
+  const files = ['vendor/qrcode.js', 'js/common.js', 'js/demo-fx.js', 'js/master-demo.js', 'js/master.js'];
+  (function next(i) {
+    if (i >= files.length) return;
+    const s = document.createElement('script');
+    s.src = files[i] + '?v=' + v; s.onload = s.onerror = () => next(i + 1);
+    document.body.appendChild(s);
+  })(0);
+})();
+</script>
 </body></html>

@@ -45,9 +45,18 @@
 </div>
 <div id="demo" hidden><canvas id="demoCv"></canvas></div>
 <div id="flash"></div>
-<script src="vendor/jsQR.js"></script>
-<script src="js/common.js"></script>
-<script src="js/phone.js"></script>
-<script src="js/demo-fx.js"></script>
-<script src="js/demo.js"></script>
+<script>
+/* キャッシュ対策: HTMLだけ新しく、JSはブラウザに残った古い版、という食い違いを防ぐ。
+ * GitHub Pages はデプロイごとに Last-Modified が変わるので、それを ?v= に付けて読み込む。 */
+(function () {
+  const v = Date.parse(document.lastModified) || Date.now();
+  const files = ['vendor/jsQR.js', 'js/common.js', 'js/phone.js', 'js/demo-fx.js', 'js/demo.js'];
+  (function next(i) {
+    if (i >= files.length) return;
+    const s = document.createElement('script');
+    s.src = files[i] + '?v=' + v; s.onload = s.onerror = () => next(i + 1);
+    document.body.appendChild(s);
+  })(0);
+})();
+</script>
 </body></html>
