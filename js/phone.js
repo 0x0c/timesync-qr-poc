@@ -132,8 +132,13 @@
         '切り替え検出 ' + est.count + ' 回 / 平均デコード ' + (decodeMsSum / Math.max(1, tried)).toFixed(1) + ' ms\n' +
         (r ? '推定オフセット ' + r.offset.toFixed(1) + ' ms (±' + r.halfWidth.toFixed(1) + ' ms, ' + r.method + ')' : '推定中…') +
         (rvfcSupported ? '' : '\n※ requestVideoFrameCallback 非対応: 誤差が大きくなります'));
-    // 十分たまったら確定(切り替え10回以上 or 5秒経過で2回以上)。タイムアウトはなく、同期できるまで撮影を続ける
-    if (r && (est.count >= 10 || (el >= 5 && est.count >= 2))) finish(r);
+    // 確定の条件(タイムアウトはなく、条件を満たすまで撮影を続ける)
+    //   通常: 切り替え10回以上 or 5秒経過で2回以上
+    //   誤差指定: 推定の誤差(±halfWidth)が指定ms以下になったら
+    if (syncMode() === 'err') {
+      if (r) log($('log').textContent + '\n目標 ±' + syncErr() + ' ms まで同期を続けます');
+      if (r && r.halfWidth <= syncErr()) finish(r);
+    } else if (r && (est.count >= 10 || (el >= 5 && est.count >= 2))) finish(r);
   }
 
   function finish(r) {
@@ -168,6 +173,16 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && sync) keepAwake(); });
   // デモモード(js/demo.js)から同期結果を読むための窓口
   window.SPPhone = { showNow: () => (sync ? showNow() : null), startMs: () => (sync ? sync.startMs : 0), loop: () => !!(sync && sync.loop), halfWidth: () => (sync ? sync.halfWidth : 0), keepAwake };
+
+  // 同期モードと許容誤差(次回のために保存)
+  const syncMode = () => $('syncMode').value;
+  const syncErr = () => Math.max(1, +$('syncErr').value || 30);
+  $('syncMode').value = localStorage.getItem('syncMode') || 'quick';
+  $('syncErr').value = localStorage.getItem('syncErr') || 30;
+  const showErrBox = () => { $('syncErrBox').hidden = syncMode() !== 'err'; };
+  $('syncMode').onchange = () => { localStorage.setItem('syncMode', syncMode()); showErrBox(); };
+  $('syncErr').onchange = () => localStorage.setItem('syncErr', syncErr());
+  showErrBox();
 
   $('start').onclick = begin;
   $('again').onclick = begin;

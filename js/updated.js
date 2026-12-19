@@ -13,7 +13,7 @@
   el.id = 'updated';
   el.style.cssText = 'font-size:12px;opacity:.6;margin-top:6px';
   el.textContent = '最終更新: -';
-  // マスターはUIパネル内(Hキーで一緒に隠れる)、スマホはページ下部に置く
+  // マスターはUIパネル内(最小化で一緒に隠れる)、スマホはページ下部に置く
   (document.getElementById('ui') || document.getElementById('wrap') || document.body).appendChild(el);
 
   const lm = new Date(document.lastModified);
