@@ -14,6 +14,11 @@
   #clock small{display:block;font-size:14px;opacity:.7}
   #clockVal{font:700 clamp(36px,14vw,72px)/1.1 ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
   #flash{position:fixed;inset:0;display:none;z-index:9}
+  #demoBox{display:flex;flex-direction:column;gap:8px;padding:10px;background:#121a33;border-radius:8px}
+  #demoBox label{display:flex;align-items:center;gap:6px}
+  #demo{position:fixed;inset:0;z-index:8;background:#0b1020;touch-action:manipulation}
+  #demo canvas{width:100%;height:100%;display:block}
+  [hidden]{display:none!important}
   .row{display:flex;gap:8px;flex-wrap:wrap}
 </style></head><body>
 <div id="wrap">
@@ -25,10 +30,22 @@
     <button id="again" class="sub" hidden>再同期</button>
     <select id="cam" class="sub"><option value="">背面カメラ(自動)</option></select>
   </div>
+  <div id="demoBox" hidden>
+    <b>遠隔デモ用の演出</b>
+    <div class="row">
+      <label>位置 <select id="demoPos" class="sub"></select></label>
+      <label>/ 全 <select id="demoN" class="sub"></select></label>
+      <label><input type="checkbox" id="demoSound"> 音も鳴らす</label>
+    </div>
+    <button id="demoBtn">デモモードを開始(全画面)</button>
+    <small style="opacity:.7">同期した端末を左から順に並べ、位置を1, 2, 3…と選んでください。Tを待たずに10秒の演出を繰り返します(T以降はTの演出が優先)。</small>
+  </div>
   <pre id="log"></pre>
 </div>
+<div id="demo" hidden><canvas id="demoCv"></canvas></div>
 <div id="flash"></div>
 <script src="vendor/jsQR.js"></script>
 <script src="js/common.js"></script>
 <script src="js/phone.js"></script>
+<script src="js/demo.js"></script>
 </body></html>
