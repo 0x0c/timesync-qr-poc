@@ -13,7 +13,8 @@
   #ui.min{left:auto;right:8px;padding:4px;background:rgba(0,0,0,.5)}
   #ui.min > :not(#uiMin){display:none}
   #ui.min #uiMin{display:inline-block;margin:0}
-  /* Go待ちのときは、最小化していても「Go」ボタンを出す */
+  /* 開始方法: 時間指定(.mTime だけ出す) / 音で開始(.mSound だけ出す。最小化していても「Go」ボタンを出す) */
+  body.hold .mTime, body:not(.hold) .mSound{display:none!important}
   #goMin{display:none;background:#c22;color:#fff;border:0;border-radius:6px;font-weight:700}
   body.hold #ui.min #goMin{display:inline-block;margin:0 0 0 4px}
   button,input,select{font:inherit;padding:4px 8px;margin:2px 0}
@@ -33,21 +34,21 @@
   <button id="uiMin" title="設定を開く(H)">⚙ 設定</button><button id="goMin" title="音でGo合図を送る(G)">Go(音)</button>
   <div class="row"><b>マスター(ステージのスクリーン役)</b><button id="uiMinimize">最小化(H)</button></div>
   <div id="clock" style="white-space:pre-line">ショー時刻: -</div>
-  <div class="row">ショー開始まで <input id="sec" type="number" value="5" min="1"> 秒 <button id="setT">QR表示開始</button></div>
+  <div class="row">開始方法 <select id="startMode"><option value="sound">音で開始(ボタンで鳴らす)</option><option value="time">時間指定</option></select></div>
+  <div class="row"><span class="mTime">ショー開始まで <input id="sec" type="number" value="5" min="1"> 秒</span> <button id="setT">QR表示開始</button></div>
   <div class="row">ショーの長さ <select id="showLen"><option value="loop" selected>無限ループ</option><option value="30">30秒</option></select></div>
   <div id="tinfo"><small>QRを準備しています</small></div>
-  <div class="row"><b>音でGo</b><label><input id="goHold" type="checkbox" style="width:auto"> Go待ちで始める</label></div>
-  <div class="row">Goから開始まで <input id="goLead" type="number" value="5" min="4" max="60"> 秒 <button id="goBtn">Go(音)</button> 音量 <input id="goVol" type="range" min="5" max="100" value="50" style="width:5em"></div>
-  <div id="goInfo"><small>「Go待ちで始める」をオンにすると、ショー開始Tを決めずに(QRには「未設定」を載せて)待ちます。「Go(音)」かGキーで、指定秒後をTとして音で知らせます(QRにも載ります)。</small></div>
+  <div class="row mSound">Goから開始まで <input id="goLead" type="number" value="5" min="4" max="60"> 秒 <button id="goBtn">Go(音)</button> 音量 <input id="goVol" type="range" min="5" max="100" value="50" style="width:5em"></div>
+  <div id="goInfo" class="mSound"><small>ショー開始Tを決めずに(QRには「未設定」を載せて)待ちます。「Go(音)」かGキーで音を鳴らし、その指定秒後をTとして知らせます(QRにも載ります)。</small></div>
   <div class="row"><button id="toggle">QRを隠す</button><button id="fs">全画面</button></div>
   <div class="row">台数 <input id="demoN" type="number" value="3" min="1" max="12"> 小窓 <input id="demoPip" type="number" value="1" min="1" max="12">台目 <label><input id="demoSound" type="checkbox" style="width:auto"> 音</label></div>
   <div class="row">コード <select id="codeType"></select></div>
   <div class="row">切り替え <input id="fps" type="number" value="15" min="5" max="30"> 回/秒</div>
   <div class="row"><button id="hardReload" title="キャッシュを消して最新版を読み直す">最新版に更新</button><a href="phone.html" style="color:#8bf">スマホ側のページ(phone.html)へ</a></div>
-  <small>ページを開いた時点でQRを出し始め(この設定パネルは最小化した状態で始まります。右上の「⚙ 設定」かHキーで開きます)、その時点から指定秒後をショー開始Tとして QR に載せます。
+  <small>ページを開いた時点でQRを出し始め(この設定パネルは最小化した状態で始まります。右上の「⚙ 設定」かHキーで開きます)。既定の開始方法「音で開始」では、ショーは自動では始まらず「Go(音)」を待ちます。「時間指定」では、その時点から指定秒後をショー開始Tとして QR に載せます。
   T から止めるまで(既定の「無限ループ」。「30秒」なら30秒間)、スマホのデモ映像を流します。ショーの長さや「ショー開始まで」の秒数を変えたら「QR表示をやり直す」を押すと、Tを決め直してその設定で出し直します。
   「コード」は同期用に出すコードの種類です(既定は独自方式の Data Matrix 土台。読み取りが jsQR のスマホでは読めないので、そのときは QR 土台を選んでください。スマホは自動で判別します)。独自方式は露光中に切り替わったフレームでも読めます。Data Matrix と 独自(Data Matrix+Grayカウンタ) はスマホ側で zxing-wasm を選んでいるときだけ読めます(シミュレーションでは、小さく・斜めに写ったときは Data Matrix 土台のほうが読めました)。「QRを隠す」と演出を大きく出し、スマホの画面を小窓で表示します。
-  「音でGo」: スマホ側で「マイクでGo合図を待つ」を押しておくと、Goの音を聞いたスマホがそのTでショーを始めます。時計合わせはQRのままで、音で送るのはTだけなので、音が届くまでの時間はずれになりません。音は約1.6秒×2回鳴るので、「Goから開始まで」は4秒以上にしてください。</small>
+  「開始方法」: 既定の「音で開始」はTを決めずに待ち(自動では始まりません)、「Go(音)」ボタン(かGキー)で音を鳴らして始めます。スマホ側で「マイクでGo合図を待つ」を押しておくと、Goの音を聞いたスマホがそのTでショーを始めます。時計合わせはQRのままで、音で送るのはTだけなので、音が届くまでの時間はずれになりません。音は約1.5秒×2回鳴るので、「Goから開始まで」は4秒以上にしてください。「時間指定」は上のとおり、指定秒後に自動で始めます。開始方法を切り替えると、その方法でQR表示をやり直します。</small>
 </div>
 <script>
 /* キャッシュ対策: HTMLだけ新しく、JSはブラウザに残った古い版、という食い違いを防ぐ。

@@ -39,22 +39,24 @@
 
   // QR表示開始: QRを出し始め、指定秒後(既定5秒)をショー開始Tにする。もう一度押すとTを決め直す
   // ページを開いた時点で一度自動で開始する(既定が無限ループなので、そのまま流しっぱなしにできる)
-  // 「Go待ちで始める」なら T は決めずに(0 = 未設定)Goを待つ
-  function start() {
+  // 開始方法が「音で開始」なら T は決めずに(0 = 未設定)Goを待つ。keepUi: 設定パネルを開いたままにする(開始方法の切り替え)
+  function start(keepUi) {
     startMs = hold() ? 0 : Math.round(showNow + (+$('sec').value || 5) * 1000);
     started = true; qrOn = true; resetSchedules(); $('toggle').textContent = 'QRを隠す';
     $('idle').hidden = true; $('setT').textContent = 'QR表示をやり直す';
-    minimize(true);
+    if (!keepUi) minimize(true);
   }
   $('setT').onclick = () => { start(); SPMasterDemo.unlockAudio(); };
 
   /* ---------- 音でGo(js/gosound.js) ----------
    * 押した時点の「Goから開始まで」秒後を T にし、QRに載せると同時に音(約1.6秒×2回)でも送る。
    * スマホはQRで合わせた自分の時計で T に始めるので、音の到着の遅れはそろい具合に影響しない。 */
-  const hold = () => $('goHold').checked;
-  $('goHold').checked = localStorage.getItem('goHold') === '1';
+  // 開始方法: sound = 音で開始(既定。T を決めずに待ち、Goボタンで音を鳴らして開始。自動では始まらない)
+  //           time = 時間指定(指定秒後に自動で開始)。次回のために保存
+  const hold = () => $('startMode').value === 'sound';
+  $('startMode').value = localStorage.getItem('startMode') === 'time' ? 'time' : 'sound';
   const showHold = () => document.body.classList.toggle('hold', hold());
-  $('goHold').onchange = () => { localStorage.setItem('goHold', hold() ? '1' : '0'); showHold(); };
+  $('startMode').onchange = () => { localStorage.setItem('startMode', $('startMode').value); showHold(); start(true); };   // 切り替えたらその方法でやり直す
   showHold();
   $('goLead').value = localStorage.getItem('goLead') || 5;
   $('goLead').onchange = () => localStorage.setItem('goLead', $('goLead').value);
@@ -62,6 +64,7 @@
   $('goVol').onchange = () => localStorage.setItem('goVol', $('goVol').value);
   let lastGo = null;
   function go() {
+    if (!hold()) return;   // 音で鳴らすのは「音で開始」のときだけ
     const lead = Math.max(4, +$('goLead').value || 5);
     startMs = Math.round(showNow + lead * 1000);
     if (!started) { started = true; qrOn = true; $('idle').hidden = true; }   // 切り替えの予定はそのまま(同期中のスマホを邪魔しない)
@@ -92,6 +95,6 @@
     if (e.key === 'h' || e.key === 'H') minimize(!$('ui').classList.contains('min'));
     if ((e.key === 'g' || e.key === 'G') && !e.repeat) go();   // G: 音でGo
   });
-  start();   // 開いた時点から QR 表示(T はその指定秒後)。UI は最小化した状態で始まる
+  start();   // 開いた時点から QR 表示(音で開始なら Go待ち、時間指定なら T はその指定秒後)。UI は最小化した状態で始まる
   requestAnimationFrame(frame);
 })();

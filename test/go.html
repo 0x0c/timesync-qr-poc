@@ -5,7 +5,7 @@
 <script>
 const Q = new URLSearchParams(location.search);
 const GAIN = +(Q.get('gain') || 0.3), NOISE = +(Q.get('noise') || 0.02);   // 届く音の大きさ(倍)と雑音(振幅)
-localStorage.setItem('goHold', '1'); localStorage.setItem('decoder', 'zxing'); localStorage.setItem('syncMode', 'quick');
+localStorage.removeItem('startMode');   // 既定(音で開始)のまま localStorage.setItem('decoder', 'zxing'); localStorage.setItem('syncMode', 'quick');
 window.go = async () => {
   const m = document.getElementById('m'), p = document.getElementById('p');
   const load = (f, u) => new Promise((r) => { f.onload = r; f.src = u; });

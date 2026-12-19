@@ -1,7 +1,7 @@
 /* 音のGo合図のヘッドレス試験(Chromium)
  *   python3 -m http.server 8765 &   (リポジトリの直下で)
  *   node test/go-e2e.mjs [届く音の大きさ=0.3] [雑音=0.02]
- * 1) マスター「Go待ち」で開く → 2) スマホがQRで同期(T 未設定のまま待つ) → 3) スマホでマイク待機 →
+ * 1) マスターを開始方法「音で開始」(Go待ち)で開く → 2) スマホがQRで同期(T 未設定のまま待つ) → 3) スマホでマイク待機 →
  * 4) マスターで Go → 5) スマホが音で T を受け取り、T にショー画面が開き、マスターとショー時刻がそろっているか
  * マイクは test/go.html が「マスターの波形 × 大きさ + 雑音」に差し替える(実機のスピーカー・マイク・部屋の響きは再現しない) */
 import { createRequire } from 'module';
@@ -19,7 +19,7 @@ await pg.waitForTimeout(2500);
 const m = pg.frames().find((f) => f.url().includes('master')), p = pg.frames().find((f) => f.url().includes('phone'));
 const fail = (s) => { console.log('NG: ' + s); process.exitCode = 1; };
 
-console.log('master: Go待ち =', await m.evaluate(() => document.getElementById('goHold').checked), '/ T =', await m.evaluate(() => SPMaster.startMs()),
+console.log('master: 開始方法 =', await m.evaluate(() => document.getElementById('startMode').value), '/ T =', await m.evaluate(() => SPMaster.startMs()),
   '/', await m.evaluate(() => document.getElementById('tinfo').textContent));
 if (await m.evaluate(() => SPMaster.startMs()) !== 0) fail('Go待ちなのに T が決まっている');
 
