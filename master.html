@@ -8,7 +8,6 @@
   #stage{position:fixed;inset:0;display:grid;place-items:center;background:#000}
   canvas{image-rendering:pixelated;width:min(80vh,80vw);height:min(80vh,80vw);background:#fff}
   #ui{position:fixed;left:8px;top:8px;background:rgba(0,0,0,.75);padding:8px 10px;border-radius:8px;max-width:340px;z-index:2}
-  #ui.hide{display:none}
   /* 最小化: 右上の小さなボタンだけにして、QRや演出にかからないようにする */
   #uiMin{display:none}
   #ui.min{left:auto;right:8px;padding:4px;background:rgba(0,0,0,.5)}
@@ -28,13 +27,13 @@
 <canvas id="fx"></canvas>
 <div id="stage"><canvas id="qr" width="1" height="1" style="display:none"></canvas><div id="idle">「QR表示開始」を押すと、同期用のQRを表示します</div></div>
 <div id="ui">
-  <button id="uiMin" title="設定を開く">⚙ 設定</button>
-  <div class="row"><b>マスター(ステージのスクリーン役)</b><button id="uiMinimize">最小化</button></div>
+  <button id="uiMin" title="設定を開く(H)">⚙ 設定</button>
+  <div class="row"><b>マスター(ステージのスクリーン役)</b><button id="uiMinimize">最小化(H)</button></div>
   <div id="clock">ショー時刻: -</div>
   <div class="row">ショー開始まで <input id="sec" type="number" value="5" min="1"> 秒 <button id="setT">QR表示開始</button></div>
   <div class="row">ショーの長さ <select id="showLen"><option value="30">30秒</option><option value="loop">無限ループ</option></select></div>
   <div id="tinfo"><small>QRはまだ表示していません</small></div>
-  <div class="row"><button id="toggle">QRを隠す</button><button id="fs">全画面</button><button id="hideui">UIを隠す(Hキー)</button></div>
+  <div class="row"><button id="toggle">QRを隠す</button><button id="fs">全画面</button></div>
   <div class="row">台数 <input id="demoN" type="number" value="3" min="1" max="12"> 小窓 <input id="demoPip" type="number" value="1" min="1" max="12">台目 <label><input id="demoSound" type="checkbox" style="width:auto"> 音</label></div>
   <div class="row">QR更新 <input id="fps" type="number" value="15" min="5" max="30"> 回/秒</div>
   <small>「QR表示開始」でQRを出し始め、その時点から指定秒後をショー開始Tとして QR に載せます。

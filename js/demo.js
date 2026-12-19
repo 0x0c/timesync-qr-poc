@@ -29,14 +29,14 @@
         ctx.fillText(((T - now) / 1000).toFixed(1), W / 2, H * 0.52);
       }
       ctx.font = Math.round(m * 0.045) + 'px system-ui,sans-serif';
-      ctx.fillText(pos() + ' / ' + count() + ' 台目 ・ タップで閉じる', W / 2, H - m * 0.05);
+      ctx.fillText('ボタン以外をタップで閉じる', W / 2, H - m * 0.05);
     } else if (now - T >= SPFx.showLen(api.loop())) {
       stop(); return;   // 30秒で終了(無限ループ指定なら終わらない)
     } else {
       const rel = now - T;   // T からの経過ms(マスター側も同じ値で描く)
       beeper.update(rel, pos(), count());
       SPFx.drawPhone(ctx, rel, 0, 0, W, H, pos(), count(),
-        pos() + ' / ' + count() + ' 台目 ・ ±' + api.halfWidth().toFixed(0) + ' ms ・ タップで閉じる');
+        '±' + api.halfWidth().toFixed(0) + ' ms ・ ボタン以外をタップで閉じる');
     }
     requestAnimationFrame(draw);
   }
@@ -77,5 +77,24 @@
   $('demoSound').onchange = () => { localStorage.setItem('demoSound', $('demoSound').checked ? '1' : '0'); unlockAudio(); };
   $('demoBtn').onclick = start;
   $('demo').onclick = () => { dismissed = true; stop(); };
+
+  // ショー中に位置(台目)と台数を変える。設定欄のセレクトと保存値も一緒に更新する
+  function setSel(id, v) { const sel = $(id); sel.value = Math.min(12, Math.max(1, v)); localStorage.setItem(id, sel.value); }
+  function showCtl() { $('demoCtlPos').textContent = pos() + '/' + count() + '台目'; }
+  $('demoCtl').onclick = (e) => {
+    e.stopPropagation();   // ボタン操作でショー画面が閉じないように
+    const b = e.target.closest('button'); if (!b) return;
+    const d = +b.dataset.v;
+    if (b.dataset.d === 'pos') {
+      setSel('demoPos', pos() + d);
+      if (pos() > +$('demoN').value) setSel('demoN', pos());   // 位置が台数を超えたら台数も増やす
+    } else {
+      setSel('demoN', +$('demoN').value + d);
+      if (pos() > +$('demoN').value) setSel('demoPos', +$('demoN').value);   // 台数を減らしたら位置も合わせる
+    }
+    showCtl();
+  };
+  ['demoPos', 'demoN'].forEach((id) => $(id).addEventListener('change', showCtl));
+  showCtl();
   window.SPDemo = { start, stop, auto, reset: () => { dismissed = false; stop(); } };
 })();

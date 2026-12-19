@@ -56,11 +56,13 @@
   };
   $('toggle').onclick = () => { qrOn = !qrOn; $('toggle').textContent = qrOn ? 'QRを隠す' : 'QRを表示'; };
   $('fs').onclick = () => document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
-  $('hideui').onclick = () => $('ui').classList.add('hide');
   // UIの最小化: QR表示開始で自動的に最小化(QRにかからないよう右上のボタンだけにする)。ボタンで開き直せる
   const minimize = (v) => $('ui').classList.toggle('min', v);
   $('uiMinimize').onclick = () => minimize(true);
   $('uiMin').onclick = () => minimize(false);
-  addEventListener('keydown', (e) => { if (e.key === 'h' || e.key === 'H') $('ui').classList.toggle('hide'); });
+  // Hキー: 最小化のトグル(入力欄で文字を打っているときは無視)
+  addEventListener('keydown', (e) => {
+    if ((e.key === 'h' || e.key === 'H') && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) minimize(!$('ui').classList.contains('min'));
+  });
   requestAnimationFrame(frame);
 })();
