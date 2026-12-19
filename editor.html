@@ -331,7 +331,7 @@ function renderList() {
     : '<div class="hint" style="padding:8px">キューはまだありません</div>';
   const on = $('cueList').querySelector('tr.on'); if (on) on.scrollIntoView({ block: 'nearest' });
 }
-$('cueList').onclick = (e) => { const tr = e.target.closest('tr[data-i]'); if (!tr) return; sel = +tr.dataset.i; const q = cues()[sel]; seekSong(q.at); const sp = view.b - view.a; if (q.at < view.a || q.at > view.b) { view.a = q.at - sp * 0.2; view.b = view.a + sp; } panel(); };
+$('cueList').onclick = (e) => { const tr = e.target.closest('tr[data-i]'); if (!tr) return; sel = +tr.dataset.i; const q = cues()[sel]; if (v.paused) seekSong(q.at); const sp = view.b - view.a; if (q.at < view.a || q.at > view.b) { view.a = q.at - sp * 0.2; view.b = view.a + sp; } panel(); };
 function panel() {
   if (song) renderList();
   const q = cues()[sel];
@@ -439,7 +439,7 @@ addEventListener('mousemove', (e) => {
   else q.end = Math.round(Math.min(drag.hi, Math.max(q.at + MIN, snap(t))));
   panel();
 });
-addEventListener('mouseup', () => { if (drag && drag.mode === 'seek') { drag = null; return; } if (drag) { if (!drag.moved) { hist.pop(); seekSong(drag.t0); } changed(); sel = cues().indexOf(drag.q); panel(); drag = null; } });
+addEventListener('mouseup', () => { if (drag && drag.mode === 'seek') { drag = null; return; } if (drag) { if (!drag.moved) hist.pop(); changed(); sel = cues().indexOf(drag.q); panel(); drag = null; } });
 
 function fmt(ms) { const s = Math.abs(ms) / 1000, m = Math.floor(s / 60); return (ms < -5 ? '-' : '') + m + ':' + (s - m * 60).toFixed(2).padStart(5, '0'); }
 function drawTimeline() {
