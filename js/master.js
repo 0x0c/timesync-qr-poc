@@ -37,13 +37,14 @@
   }
 
   // QR表示開始: QRを出し始め、指定秒後(既定5秒)をショー開始Tにする。もう一度押すとTを決め直す
-  $('setT').onclick = () => {
+  // ページを開いた時点で一度自動で開始する(既定が無限ループなので、そのまま流しっぱなしにできる)
+  function start() {
     startMs = Math.round(showNow + (+$('sec').value || 5) * 1000);
     started = true; qrOn = true; resetSchedules(); $('toggle').textContent = 'QRを隠す';
     $('idle').hidden = true; $('setT').textContent = 'QR表示をやり直す';
     minimize(true);
-    SPMasterDemo.unlockAudio();
-  };
+  }
+  $('setT').onclick = () => { start(); SPMasterDemo.unlockAudio(); };
   // 方式(次回のために保存。既定は独自)
   SPCode.bindSelect($('codeType'), 'codeType', resetSchedules);
   $('showLen').addEventListener('change', resetSchedules);
@@ -51,7 +52,7 @@
   window.SPMaster = { showNow: () => (t0 === null ? null : performance.now() - t0) };
   $('toggle').onclick = () => { qrOn = !qrOn; resetSchedules(); $('toggle').textContent = qrOn ? 'QRを隠す' : 'QRを表示'; };
   $('fs').onclick = () => document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
-  // UIの最小化: QR表示開始で自動的に最小化(QRにかからないよう右上のボタンだけにする)。ボタンで開き直せる
+  // UIの最小化: 開いた時点とQR表示開始で自動的に最小化(QRにかからないよう右上のボタンだけにする)。ボタンで開き直せる
   const minimize = (v) => $('ui').classList.toggle('min', v);
   $('uiMinimize').onclick = () => minimize(true);
   $('uiMin').onclick = () => minimize(false);
@@ -59,5 +60,6 @@
   addEventListener('keydown', (e) => {
     if ((e.key === 'h' || e.key === 'H') && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) minimize(!$('ui').classList.contains('min'));
   });
+  start();   // 開いた時点から QR 表示(T はその指定秒後)。UI は最小化した状態で始まる
   requestAnimationFrame(frame);
 })();
