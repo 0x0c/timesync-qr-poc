@@ -19,8 +19,8 @@
    - GitHub Pages / Cloudflare Pages などにこのフォルダを置く(いちばん簡単。リポジトリが必要になるのはここだけ)
    - `cloudflared tunnel --url http://localhost:8000` などのトンネル
    - PCどうしで試すなら localhost のままでよい(PC Aでマスター、PC Bのウェブカメラでphone.htmlを開く)
-4. マスターを `master.html` で開き、「曲の開始時刻Tを設定」(例: 30秒後)を押す。
-5. スマホで `phone.html` を開き「カメラを起動して同期」→ スクリーンを3〜5秒撮影。
+4. マスターを [`master.html`](./master.html) で開き、「曲の開始時刻Tを設定」(例: 30秒後)を押す。
+5. スマホで [`phone.html`](./phone.html) を開き「カメラを起動して同期」→ スクリーンを3〜5秒撮影。
 6. 同期後はカメラが止まり、Tまでカウントダウン → T で全画面発光(色→白黒フラッシュ→色相変化、約14秒)。
 
 ## 同期の仕組み(`js/common.js`)
