@@ -1,4 +1,4 @@
-/* クラウドの合図の中継: Cloudflare Worker + Durable Object(部屋1つにつき1個)。無料プランで動く。
+/* クラウドの合図の中継(ページの配信も同じ Worker がする。wrangler.toml の [assets]): Cloudflare Worker + Durable Object(部屋1つにつき1個)。無料プランで動く。
  * マスターから「ショー時刻 show(= 中継の時刻 at)に開始 / 停止」を受け取り、部屋の全員に配る。最後の合図は保存し、あとから入った端末にも渡す。
  * 中継の時刻は Date.now()(ms)。端末は ping/pong で自分の時計との差を測り、合図が今のマスターのものかを確かめるのに使う。 */
 const enc = new TextEncoder();
@@ -20,7 +20,7 @@ export default {
     if (!m) return new Response('not found', { status: 404 });
     // ほかのサイトのページからは使わせない(ブラウザ以外は Origin を偽れるので、守りの本体は下の鍵)
     const origin = req.headers.get('Origin');
-    if (origin && origin !== env.ALLOW_ORIGIN) return new Response('forbidden', { status: 403 });
+    if (origin && origin !== url.origin) return new Response('forbidden', { status: 403 });
     // k: マスター用の鍵(合図を送れる) / j: スマホ用の参加コード(受け取るだけ)
     const k = url.searchParams.get('k') || '', j = url.searchParams.get('j') || '';
     const role = safeEq(await token(env.OP_SECRET, m[1]), k) ? 'op' : safeEq(await token(env.OP_SECRET, 'j:' + m[1]), j) ? 'aud' : null;
@@ -51,15 +51,17 @@ export class Room {
     server.serializeAttachment({ role, tok: 40, ts: Date.now() });
     await this.load();
     this.send(server, this.view());
-    this.peers();
+    this.devices();
     await this.ctx.storage.setAlarm(Date.now() + TTL_MS);
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  // つながっているスマホの台数をマスターに知らせる
-  peers(gone) {
-    const n = this.ctx.getWebSockets('aud').filter((w) => w !== gone).length;
-    for (const w of this.ctx.getWebSockets('op')) if (w !== gone) this.send(w, JSON.stringify({ t: 'peers', n }));
+  // つながっているスマホの一覧をマスターに知らせる。ago は最後に通信してからの ms(スマホは10秒ごとに ping を送る)
+  devices(gone) {
+    const now = Date.now(), ops = this.ctx.getWebSockets('op').filter((w) => w !== gone);
+    if (!ops.length) return;
+    const list = this.ctx.getWebSockets('aud').filter((w) => w !== gone).map((w) => { const a = w.deserializeAttachment(); return a.dev && { ...a.dev, ago: now - a.ts }; }).filter(Boolean);
+    for (const w of ops) this.send(w, JSON.stringify({ t: 'devices', list }));
   }
 
   async webSocketMessage(ws, raw) {
@@ -70,7 +72,12 @@ export class Room {
     if (typeof raw !== 'string' || raw.length > MAX_MSG) { ws.close(1009, 'size'); return; }
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (!m) return;
-    if (m.t === 'ping') { this.send(ws, JSON.stringify({ t: 'pong', c: m.c, s: now })); return; }
+    if (m.t === 'ping') { this.send(ws, JSON.stringify({ t: 'pong', c: m.c, s: now })); if (a.role === 'op') this.devices(); return; }
+    if (m.t === 'status' && a.role === 'aud') {   // スマホの状態。休止しても残るように接続に持たせる
+      const num = (v) => (Number.isFinite(v) ? Math.round(v) : null), str = (v) => String(v || '').slice(0, 24);
+      a.dev = { id: str(m.id), name: str(m.name), sync: !!m.sync, err: num(m.err), hop: num(m.hop), rtt: num(m.rtt), start: num(m.start), mismatch: !!m.mismatch, hidden: !!m.hidden };
+      ws.serializeAttachment(a); this.devices(); return;
+    }
     const err = (e) => this.send(ws, JSON.stringify({ t: 'err', e }));
     if (a.role !== 'op') return err('readonly');
 
@@ -92,9 +99,9 @@ export class Room {
   // 閉じ返さないと、端末側の切断が終わらない(1005 / 1006 は送れないコード)
   async webSocketClose(ws, code) {
     try { ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye'); } catch { /* すでに閉じている */ }
-    this.peers(ws);
+    this.devices(ws);
   }
-  async webSocketError(ws) { this.peers(ws); }
+  async webSocketError(ws) { this.devices(ws); }
 
   async alarm() {
     if (this.ctx.getWebSockets().length) { await this.ctx.storage.setAlarm(Date.now() + TTL_MS); return; }
