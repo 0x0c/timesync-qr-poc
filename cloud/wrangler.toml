@@ -1,0 +1,17 @@
+name = "show-relay"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+# 無料プランで使える Durable Object は SQLite 型だけ(new_classes にすると無料プランではデプロイできない)
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+[vars]
+ALLOW_ORIGIN = "https://0x0c.github.io"   # このサイトのページからだけ使える
+MAX_CONN = "50"                           # 1部屋の接続数の上限(PoC用)

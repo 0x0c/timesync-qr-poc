@@ -57,6 +57,7 @@
 </style></head><body>
 <div id="wrap">
   <div id="status">待機中</div>
+  <div id="cloudInfo" class="msg"></div>
   <div id="clock" hidden><small>同期後のショー時刻</small><span id="clockVal"></span></div>
   <div id="vbox"><video id="v" playsinline muted></video></div>
   <div id="zoomRow"><span>ズーム</span><input id="zoom" type="range" min="0" max="100" value="0" aria-label="ズーム"><span id="zoomVal">×1.0</span>
@@ -127,7 +128,7 @@
  * GitHub Pages はデプロイごとに Last-Modified が変わるので、それを ?v= に付けて読み込む。 */
 (function () {
   const v = Date.parse(document.lastModified) || Date.now();
-  const files = ['vendor/jsQR.js', 'vendor/qrcode.js', 'vendor/zxing-wasm/full.js', 'js/zx.js', 'js/qrdraw.js', 'js/common.js', 'js/gray.js', 'js/codegen.js', 'js/zoom.js', 'js/scan.js', 'js/phone.js', 'js/demo-fx.js', 'js/demo.js', 'js/gosound.js', 'js/musiccue.js', 'js/phone-music.js', 'js/phone-go.js', 'js/relay.js', 'js/reload.js'];
+  const files = ['vendor/jsQR.js', 'vendor/qrcode.js', 'vendor/zxing-wasm/full.js', 'js/zx.js', 'js/qrdraw.js', 'js/common.js', 'js/gray.js', 'js/codegen.js', 'js/zoom.js', 'js/scan.js', 'js/phone.js', 'js/demo-fx.js', 'js/demo.js', 'js/gosound.js', 'js/musiccue.js', 'js/phone-music.js', 'js/phone-go.js', 'js/cloud.js', 'js/phone-cloud.js', 'js/relay.js', 'js/reload.js'];
   (function next(i) {
     if (i >= files.length) return;
     const s = document.createElement('script');

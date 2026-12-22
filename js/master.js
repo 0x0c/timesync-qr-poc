@@ -58,20 +58,28 @@
    * スマホは聞こえた時刻を1秒刻みに丸めて e を求め、QRで合わせた自分の時計で数えるので、音の到着の遅れはそろい具合に影響しない。 */
   // 開始方法: sound = 音で開始(既定。T を決めずに待ち、Goボタンで音を鳴らして開始。自動では始まらない)
   //           time = 時間指定(指定秒後に自動で開始)。次回のために保存
+  //           cloud = クラウドで開始(T を決めずに待ち、Goボタンで n 秒後の T を中継に送る。js/cloud.js。部屋の指定つきのURLで開いたときだけ選べる)
   //           music = 曲で開始(T を決めずに待ち、スマホが会場の曲の冒頭を聞き分けて開始。js/musiccue.js)
   const hold = () => $('startMode').value !== 'time';
   const music = () => $('startMode').value === 'music';
-  $('startMode').value = ({ time: 'time', music: 'music' })[localStorage.getItem('startMode')] || 'sound';
-  const showHold = () => { document.body.classList.toggle('hold', hold()); document.body.classList.toggle('music', music()); };
+  const cloud = () => $('startMode').value === 'cloud';
+  if (!SPCloud.isMaster) $('startMode').querySelector('[value=cloud]').remove();
+  $('startMode').value = SPCloud.isMaster ? 'cloud' : ({ time: 'time', music: 'music' })[localStorage.getItem('startMode')] || 'sound';
+  const cloudSec = () => Math.min(60, Math.max(1, +$('cloudSec').value || 10));   // 予告は1分以内(中継も1分より先は断る)
+  const showMin = () => {
+    $('goMin').textContent = cloud() ? 'Go(' + cloudSec() + '秒後)' : 'Go(音)';
+    $('stopMin').textContent = cloud() ? 'Stop' : 'Stop(音)';
+  };
+  const showHold = () => { document.body.classList.toggle('hold', hold()); document.body.classList.toggle('music', music()); document.body.classList.toggle('cloud', cloud()); showMin(); };
   $('startMode').onchange = () => { localStorage.setItem('startMode', $('startMode').value); showHold(); start(true); };   // 切り替えたらその方法でやり直す
   showHold();
   $('goVol').value = localStorage.getItem('goVol') || 70;
   // 最初の操作(クリック・キー)で音声を準備しておく(Safari / iOS は操作の中で準備しないと鳴らないことがある)
-  ['pointerdown', 'keydown'].forEach((t) => addEventListener(t, () => { if (hold()) SPGo.prime(); }, { capture: true }));
+  ['pointerdown', 'keydown'].forEach((t) => addEventListener(t, () => { if (hold() && !cloud()) SPGo.prime(); }, { capture: true }));
   $('goVol').onchange = () => localStorage.setItem('goVol', $('goVol').value);
   let lastCue = null;
   function cue(kind) {
-    if (!hold() || t0 === null) return;   // 音で鳴らすのは「音で開始」のときだけ
+    if (!hold() || cloud() || t0 === null) return;   // 音で鳴らすのは「音で開始」のときだけ
     if (kind === 'stop' && !startMs) return;   // 止めるショーがない
     const now = performance.now() - t0, pl = SPGo.plan(kind, now);
     if (kind === 'go') { startMs = pl.at; stopAt = null; SPFx.setSong(null); } else stopAt = pl.at;
@@ -88,6 +96,51 @@
     });
     lastCue = { kind, e: pl.e, at: pl.at };
   }
+  /* ---------- クラウドで開始(js/cloud.js、中継は cloud/) ----------
+   * Go: 今から n 秒後のショー時刻を T として中継に送る。マスター自身も、中継から返ってきた合図で T を決める(スマホと同じ値になる)。
+   * Stop: 1秒後のショー時刻で止めて Go待ちに戻る。中継につながっていないスマホには、つながり直したときに届く */
+  const STOP_LEAD_MS = 1000;
+  let net = null, cloudMsg = '';
+  const cloudErr = (s) => { cloudMsg = s; minimize(false); showCloud(); };
+  function cloudCue(kind) {
+    if (kind === 'stop' && !startMs) return;
+    if (!net.ready() || !net.cue(kind, kind === 'start' ? cloudSec() * 1000 : STOP_LEAD_MS)) { cloudErr('中継につながっていないので送れません'); return; }
+    SPMasterDemo.unlockAudio();
+  }
+  function showCloud() {
+    if (!net) return;
+    const rtt = net.rtt();
+    $('cloudInfo').textContent = (net.isOpen() ? '接続中' + (rtt == null ? '' : '(往復 ' + rtt.toFixed(0) + ' ms)') + ' / スマホ ' + (net.peers() || 0) + '台' : '中継につないでいます…') + (cloudMsg ? '\n' + cloudMsg : '');
+  }
+  if (SPCloud.isMaster) {
+    net = SPCloud.connect({
+      showNow: () => (t0 === null ? null : performance.now() - t0),
+      onCue(c) {
+        if (!cloud()) return;
+        if (c.kind === 'start') { startMs = c.show; stopAt = null; SPFx.setSong(null); } else if (startMs) stopAt = c.show;
+        cloudMsg = SP.tc(c.show) + (c.kind === 'start' ? ' に開始' : ' に停止');
+      },
+      onMismatch: () => net.clear(),   // マスターを開き直す前の合図が残っていたら消す
+      onError: (e) => cloudErr('中継に断られました(' + e + ')'),
+      onInfo: showCloud
+    });
+    $('cloudInfo').style.whiteSpace = 'pre-line';
+    $('cloudSec').value = localStorage.getItem('cloudSec') || 10;
+    $('cloudSec').onchange = () => { $('cloudSec').value = cloudSec(); localStorage.setItem('cloudSec', cloudSec()); showMin(); };
+    showMin();
+    const joinUrl = new URL('phone.html' + SPCloud.audHash, location.href).href;
+    $('phoneLink').href = joinUrl;
+    $('joinBtn').onclick = () => {
+      const c = $('joinQr');
+      SPQR.draw(c, joinUrl);
+      c.style.width = c.style.height = 'min(80vw,80vh)';
+      $('joinBox').hidden = false;
+    };
+    $('joinBox').onclick = () => { $('joinBox').hidden = true; };
+  }
+  const go = () => (cloud() ? cloudCue('start') : cue('go'));
+  const stop = () => (cloud() ? cloudCue('stop') : cue('stop'));
+
   /* ---------- 曲で開始(js/musiccue.js、曲データは music/) ----------
    * テスト曲: 選んだテスト曲を、押してから約1.5秒後に鳴り始めるように鳴らし、その鳴り始め + オフセットを T として QR に載せる。
    * マイクで曲を聞く: マスターも曲の冒頭を聞き分け、T が決まっていなければ鳴り始め + オフセットを T にする(QR に載り、あとから同期するスマホに届く)
@@ -136,15 +189,13 @@
       $('musicMic').textContent = 'マイクを止める'; minfo('曲を聞いています(' + (mic.rate / 1000).toFixed(1) + ' kHz)');
     } catch (e) { mic = null; minfo('マイクを使えません: ' + (e.message || e)); }
   };
-  $('goBtn').onclick = () => cue('go');
-  $('goMin').onclick = () => cue('go');
-  $('stopBtn').onclick = () => cue('stop');
-  $('stopMin').onclick = () => cue('stop');
+  ['goBtn', 'goMin', 'cloudGo'].forEach((id) => { $(id).onclick = go; });
+  ['stopBtn', 'stopMin', 'cloudStop'].forEach((id) => { $(id).onclick = stop; });
   // 方式(次回のために保存。既定は独自 Data Matrix土台)
   SPCode.bindSelect($('codeType'), 'codeType', resetSchedules);
   $('showLen').addEventListener('change', resetSchedules);
   // テスト用: マスターのショー時刻(ヘッドレスのテストでスマホ側と比べる)
-  window.SPMaster = { showNow: () => (t0 === null ? null : performance.now() - t0), startMs: () => startMs, cue, lastCue: () => lastCue, lastMusic: () => lastMusic };
+  window.SPMaster = { showNow: () => (t0 === null ? null : performance.now() - t0), startMs: () => startMs, cloud: () => net, cue, lastCue: () => lastCue, lastMusic: () => lastMusic };
   $('toggle').onclick = () => { qrOn = !qrOn; resetSchedules(); $('toggle').textContent = qrOn ? 'QRを隠す' : 'QRを表示'; };
   $('fs').onclick = () => document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
   // UIの最小化: 開いた時点とQR表示開始で自動的に最小化(QRにかからないよう右上のボタンだけにする)。ボタンで開き直せる
@@ -155,8 +206,8 @@
   addEventListener('keydown', (e) => {
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
     if (e.key === 'h' || e.key === 'H') minimize(!$('ui').classList.contains('min'));
-    if ((e.key === 'g' || e.key === 'G') && !e.repeat) cue('go');     // G: 音でGo
-    if ((e.key === 's' || e.key === 'S') && !e.repeat) cue('stop');   // S: 音でStop
+    if ((e.key === 'g' || e.key === 'G') && !e.repeat) go();     // G: Go
+    if ((e.key === 's' || e.key === 'S') && !e.repeat) stop();   // S: Stop
   });
   start();   // 開いた時点から QR 表示(音で開始なら Go待ち、時間指定なら T はその指定秒後)。UI は最小化した状態で始まる
   requestAnimationFrame(frame);
