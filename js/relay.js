@@ -57,8 +57,8 @@
     requestAnimationFrame(frame);
   }
 
-  // このページ(phone.html)のURL。?_r= などのクエリと # は付けない
-  const pageUrl = () => { const u = new URL(location.href); u.search = ''; u.hash = ''; return u.href; };
+  // このページ(phone.html)のURL。?_r= などのクエリは付けない。# はクラウドの部屋の指定だけ付ける(js/cloud.js)
+  const pageUrl = () => { const u = new URL(location.href); u.search = ''; u.hash = SPCloud.audHash; return u.href; };
   function setMode(m) {
     mode = m; code.reset(); infoAt = 0;
     $('relayMode').textContent = mode === 'sync' ? 'ページのQRに切り替え' : '同期用QRに切り替え';

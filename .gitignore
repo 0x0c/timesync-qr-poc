@@ -244,3 +244,6 @@ $RECYCLE.BIN/
 *.flac
 *.ogg
 *.mov
+# クラウドの中継(cloud/)の鍵と作業ファイル
+.dev.vars
+.wrangler/

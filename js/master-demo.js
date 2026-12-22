@@ -54,7 +54,7 @@
     if (!startMs) {
       // Go待ち(T 未設定)。音のGo合図(js/gosound.js)で T が決まる
       say('Go待ち', a.x + a.w / 2, a.y + a.h * 0.4, m * 0.16);
-      say(document.body.classList.contains('music') ? '曲が流れ始めたら開始' : '「Go(音)」かGキーで開始', a.x + a.w / 2, a.y + a.h * 0.58, m * 0.06);
+      say(document.body.classList.contains('music') ? '曲が流れ始めたら開始' : '「' + document.getElementById('goMin').textContent + '」かGキーで開始', a.x + a.w / 2, a.y + a.h * 0.58, m * 0.06);
     } else {
       say('ショー開始まで', a.x + a.w / 2, a.y + a.h * 0.32, m * 0.09);
       ctx.font = '700 ' + Math.round(m * 0.26) + 'px ui-monospace,SFMono-Regular,Menlo,monospace';
