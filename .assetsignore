@@ -1,0 +1,8 @@
+# Cloudflare(cloud/wrangler.toml)で配るのは、マスターとスマホのページに要るものだけ
+/*
+!/master.html
+!/phone.html
+!/js
+!/vendor
+!/music
+!/music-test

@@ -3,6 +3,11 @@ main = "src/index.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
+# マスターとスマホのページも同じ URL で配る(配るファイルは、リポジトリ直下の .assetsignore で絞る)
+[assets]
+directory = ".."
+html_handling = "none"   # /master.html のまま開けるようにする
+
 [[durable_objects.bindings]]
 name = "ROOM"
 class_name = "Room"
@@ -13,5 +18,4 @@ tag = "v1"
 new_sqlite_classes = ["Room"]
 
 [vars]
-ALLOW_ORIGIN = "https://0x0c.github.io"   # このサイトのページからだけ使える
-MAX_CONN = "50"                           # 1部屋の接続数の上限(PoC用)
+MAX_CONN = "50"   # 1部屋の接続数の上限(PoC用)

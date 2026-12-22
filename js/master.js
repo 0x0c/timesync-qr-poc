@@ -101,7 +101,7 @@
    * Stop: 1秒後のショー時刻で止めて Go待ちに戻る。中継につながっていないスマホには、つながり直したときに届く */
   const STOP_LEAD_MS = 1000;
   let net = null, cloudMsg = '';
-  const cloudErr = (s) => { cloudMsg = s; minimize(false); showCloud(); };
+  const cloudErr = (s) => { cloudMsg = s; showCloud(); };
   function cloudCue(kind) {
     if (kind === 'stop' && !startMs) return;
     if (!net.ready() || !net.cue(kind, kind === 'start' ? cloudSec() * 1000 : STOP_LEAD_MS)) { cloudErr('中継につながっていないので送れません'); return; }
@@ -110,7 +110,39 @@
   function showCloud() {
     if (!net) return;
     const rtt = net.rtt();
-    $('cloudInfo').textContent = (net.isOpen() ? '接続中' + (rtt == null ? '' : '(往復 ' + rtt.toFixed(0) + ' ms)') + ' / スマホ ' + (net.peers() || 0) + '台' : '中継につないでいます…') + (cloudMsg ? '\n' + cloudMsg : '');
+    $('cloudInfo').textContent = (net.isOpen() ? '接続中' + (rtt == null ? '' : '(往復 ' + rtt.toFixed(0) + ' ms)') : '中継につないでいます…') + (cloudMsg ? '\n' + cloudMsg : '');
+  }
+  // つながっているスマホの一覧。切れた端末も、このページを開いている間は「切断」として残す(id で見分ける)
+  const LOST_MS = 25000;   // スマホは10秒ごとに通信する。これだけ途絶えたら応答なし
+  const devs = new Map();
+  function setDevices(list) {
+    const now = performance.now();
+    devs.forEach((d) => { d.on = false; });
+    list.forEach((d) => { const p = devs.get(d.id); if (!p || !p.on || d.ago < now - p.heard) devs.set(d.id, { ...d, on: true, heard: now - d.ago }); });
+    showDevices();
+  }
+  const alive = (d) => net.isOpen() && d.on && performance.now() - d.heard < LOST_MS;
+  function devState(d) {
+    if (!alive(d)) return ['off', d.on ? '応答なし' : '切断'];
+    if (d.hidden) return ['bad', '画面が閉じている'];
+    if (!d.sync) return ['wait', '未同期'];
+    if (d.mismatch) return ['bad', '要再同期'];
+    if (startMs && d.start !== startMs) return ['bad', '合図 未受信'];
+    if (startMs) return ['ok', performance.now() - t0 < startMs ? '合図 受信済み' : 'ショー中'];
+    return ['ok', '準備OK'];
+  }
+  let devText = '';
+  function showDevices() {
+    const all = [...devs.values()], rows = all.map((d) => { const s = devState(d); return [s[0], d.name || '(名前なし)', s[1], d.sync ? '±' + d.err + ' ms' : '-', d.rtt == null ? '-' : '往復 ' + d.rtt + ' ms']; });
+    const text = JSON.stringify(rows);
+    if (text === devText) return;
+    devText = text;
+    $('devSum').textContent = 'スマホ ' + all.filter(alive).length + '台(同期済み ' + all.filter((d) => alive(d) && d.sync && !d.mismatch).length + '台)';
+    $('devList').firstElementChild.replaceChildren(...rows.map(([cls, ...cells]) => {
+      const tr = document.createElement('tr');
+      cells.forEach((c, i) => { const td = tr.insertCell(); td.textContent = c; if (i === 1 || cls === 'off') td.className = cls; });
+      return tr;
+    }));
   }
   if (SPCloud.isMaster) {
     net = SPCloud.connect({
@@ -122,9 +154,9 @@
       },
       onMismatch: () => net.clear(),   // マスターを開き直す前の合図が残っていたら消す
       onError: (e) => cloudErr('中継に断られました(' + e + ')'),
-      onInfo: showCloud
+      onDevices: setDevices,
+      onInfo: () => { showCloud(); showDevices(); }
     });
-    $('cloudInfo').style.whiteSpace = 'pre-line';
     $('cloudSec').value = localStorage.getItem('cloudSec') || 10;
     $('cloudSec').onchange = () => { $('cloudSec').value = cloudSec(); localStorage.setItem('cloudSec', cloudSec()); showMin(); };
     showMin();
